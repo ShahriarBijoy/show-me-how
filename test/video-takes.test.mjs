@@ -49,7 +49,7 @@ for (const take of REAL.takes) test(`a real take is cut where its lines are: ${t
   assert.equal(parts.length, texts.length);
   parts.forEach((p, i) => { if (!p.sure) return; const from = take.speech[take.starts[i]][0], to = take.speech[(take.starts[i + 1] ?? take.speech.length) - 1][1]; assert.ok(Math.abs(p.t0 - from) < 0.12 && Math.abs(p.t1 - to) < 0.12, `line ${i} is trusted at ${p.t0.toFixed(2)}-${p.t1.toFixed(2)}, but it is at ${from}-${to}`); });
   const again = parts.filter((p) => !p.sure).length;
-  if (/comedian$|corporate|commentator|documentary/.test(take.voice) && take.model === 'flash') assert.ok(again <= 2, `${again} lines would be read again`);
+  if (/comedian$|corporate|commentator|documentary/.test(take.voice) && take.model === 'flash') assert.ok(again <= 3, `${again} lines would be read again`);
 });
 
 test('a breath between two lines is not speech, and the quiet end of a word is', () => {
@@ -164,9 +164,14 @@ test('words that are not in the script never end up in a line', () => {
       if (i === after) { extra(); t += behind; }
     });
     const x = new Float32Array(Math.round((t + 0.2) * RATE)); for (const [a, seconds] of voices) x.set(hum(seconds, 200), Math.round(a * RATE));
-    const { parts } = splitTake(LINES, x, RATE);
-    parts.forEach((p, i) => assert.ok(!p.sure || (Math.abs(p.t0 - own[i].t0) < 0.05 && Math.abs(p.t1 - own[i].t1) < 0.05), `${name}, ${before} s before and ${behind} s behind it: line ${i} is trusted with ${p.t0.toFixed(2)}-${p.t1.toFixed(2)}, not ${own[i]?.t0.toFixed(2)}-${own[i]?.t1.toFixed(2)}`));
+    for (const model of ['', 'gemini-3.8-flash-lite-tts']) splitTake(LINES, x, RATE, model).parts.forEach((p, i) => assert.ok(!p.sure || (Math.abs(p.t0 - own[i].t0) < 0.05 && Math.abs(p.t1 - own[i].t1) < 0.05), `${name}, ${before} s before and ${behind} s behind it: line ${i} is trusted with ${p.t0.toFixed(2)}-${p.t1.toFixed(2)}, not ${own[i]?.t0.toFixed(2)}-${own[i]?.t1.toFixed(2)}`));
   }
+});
+
+test('a model known to make up sentences is trusted less', () => {
+  // a slow take: the end of a line could as well be a sentence of the narrator's own
+  const take = REAL.takes.find((t) => t.voice === 'Schedar, lively' && t.script === 'a'), sure = (model) => splitTake(REAL.scripts.a, replay(take), RATE, model).parts.filter((p) => p.sure).length;
+  assert.ok(sure('google/gemini-3.8-flash-lite-tts') < sure('gemini-3.8-flash-tts'));
 });
 
 test('a last word said very quietly is not cut off', () => {

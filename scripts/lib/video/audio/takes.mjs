@@ -30,7 +30,7 @@ const SURE = 0.97;
 const CAUTION = 2.5; // the evidence is less independent than the sums below assume, so it counts for less
 const NONE = { comma: 0.35, sentence: 0.05 }; // how often a narrator leaves no pause there
 const MISTAKE = 2.5; // what it costs to believe that a line was not said, or was run into the next one
-const EXTRA = 5; // the same for speech between two lines that is not in the script
+const EXTRA = { rare: 7, known: 5 }; // the same for speech between two lines that is not in the script; the lite model is known for it
 const ANY = { speech: [Math.log(1.5), 0.8], pause: [Math.log(0.9), 0.7] }; // how long that takes, and the pauses around it
 const HOPELESS = 12; // a step this unlikely is not worth following
 const MOST = 16; // phrases said in one go, or silences in one phrase, at most
@@ -54,7 +54,7 @@ const bell = (x, [mean, sd]) => (((x - mean) / sd) ** 2 / 2 + Math.log(sd) + 0.9
 const either = (a, b) => (a > b ? either(b, a) : b === Infinity ? a : a - Math.log1p(Math.exp(a - b)));
 
 // All the ways at once: `chance(n, j)` that the first n phrases are said in the first j stretches.
-function deal(phrases, spoken, gaps, habits) {
+function deal(phrases, spoken, gaps, habits, extra) {
   const N = phrases.length, M = gaps.length + 1, grid = () => Array.from({ length: N + 1 }, () => new Float64Array(M + 1).fill(Infinity));
   const said = [0]; for (const p of phrases) said.push(said.at(-1) + p.weight);
   const pace = spoken[M] / said[N], stray = [0]; for (const g of gaps) stray.push(stray.at(-1) + bell(g, [STRAY.mean, STRAY.sd]) - Math.log(STRAY.often) / CAUTION);
@@ -62,7 +62,7 @@ function deal(phrases, spoken, gaps, habits) {
   // They differ only when the narrator said something in between that is not in the script.
   const before = grid(), after = grid(), ready = grid(), rest = grid(), steps = []; before[0][0] = rest[N][M] = 0;
   const step = (m, i, n, j, cost) => { if (cost > HOPELESS || ready[m][i] === Infinity) return; steps.push(m, i, n, j, cost); before[n][j] = either(before[n][j], ready[m][i] + cost); };
-  const loose = (i, j) => { const took = spoken[j] - spoken[i]; return EXTRA + bell(Math.log(took), ANY.speech) + Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (j < M ? bell(gaps[j - 1], ANY.pause) : 0); };
+  const loose = (i, j) => { const took = spoken[j] - spoken[i]; return extra + bell(Math.log(took), ANY.speech) + Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (j < M ? bell(gaps[j - 1], ANY.pause) : 0); };
   const open = (n) => n === 0 || phrases[n - 1].after === 'line', extras = Array.from({ length: M }, (_, i) => Array.from({ length: M + 1 }, (_, j) => (j > i && j - i <= MOST ? loose(i, j) : Infinity)));
   const pass = (n) => { for (let j = 0; j <= M; j++) { ready[n][j] = before[n][j]; if (open(n)) for (let i = Math.max(0, j - MOST); i < j; i++) if (extras[i][j] < HOPELESS) ready[n][j] = either(ready[n][j], before[n][i] + extras[i][j]); } };
   const back = (n) => { for (let i = 0; i <= M; i++) { after[n][i] = rest[n][i]; if (open(n)) for (let j = i + 1; j <= Math.min(M, i + MOST); j++) if (extras[i][j] < HOPELESS) after[n][i] = either(after[n][i], rest[n][j] + extras[i][j]); } };
@@ -89,7 +89,7 @@ function deal(phrases, spoken, gaps, habits) {
 }
 
 // Returns a part { t0, t1, sure } per line, in seconds, or none if there is too little speech for the script.
-export function splitTake(texts, samples, sampleRate) {
+export function splitTake(texts, samples, sampleRate, model = '') {
   if (texts.length === 1) return { parts: [{ t0: 0, t1: samples.length / sampleRate, sure: true }], sure: true };
   // Breaths, clicks and lip noise are quieter or shorter than any word.
   const speech = speechRegions(samples, sampleRate, { minGap: 0.16, dropDb: 22 }).filter(([a, b]) => b - a >= 0.15), M = speech.length;
@@ -100,7 +100,7 @@ export function splitTake(texts, samples, sampleRate) {
   // where the narrator's habits are guessed to be, how far around that, and how many real pauses the guess is worth
   let habits = { line: [longest[longest.length >> 1], 0.3, 0.5], sentence: [Math.log(0.55), 0.4, 1.5], comma: [Math.log(0.4), 0.45, 1.5] }, dealt;
   for (let round = 0; round < 3; round++) {
-    dealt = deal(phrases, spoken, gaps, habits);
+    dealt = deal(phrases, spoken, gaps, habits, /-lite-/.test(model) ? EXTRA.known : EXTRA.rare);
     habits = Object.fromEntries(Object.entries(habits).map(([kind, [mean, , worth]]) => {
       const seen = phrases.flatMap((p, k) => (p.after === kind && k < phrases.length - 1 ? gaps.map((g, j) => [g, dealt.chance(k + 1, j + 1)]) : [])), n = seen.reduce((s, [, c]) => s + c, 0);
       const mid = (seen.reduce((s, [g, c]) => s + g * c, 0) + mean * worth) / (n + worth);
@@ -162,7 +162,7 @@ export async function speakTake({ lines, speakFn = speak, ...voice }) {
   try {
     r = await speakFn({ ...voice, text, out: file });
     if (!r.ok) return { requests: 1, results: lines.map(() => r), warnings: [] };
-    const { samples, sampleRate } = readWav(file), { parts } = splitTake(pieces.map((p) => p.text), samples, sampleRate);
+    const { samples, sampleRate } = readWav(file), { parts } = splitTake(pieces.map((p) => p.text), samples, sampleRate, voice.model);
     lines.forEach(({ out }, i) => {
       const own = pieces.flatMap((p, k) => (p.line === i ? [{ ...p, ...parts[k] }] : [])); if (!own.every((p) => p.sure)) return;
       const x = join(own.map((p) => polish(p.text, samples.slice(Math.max(0, Math.round((p.t0 - 0.04) * sampleRate)), Math.round((p.t1 + 0.08) * sampleRate)), sampleRate)), sampleRate);
