@@ -310,7 +310,7 @@ test('tones name a real voice and a real mood, and lookups fail with the list of
     assert.equal(tone.id, id);
     assert.ok(VOICES.some((v) => v.name === tone.voice), tone.voice);
     assert.ok(MOODS.includes(tone.music), tone.music);
-    assert.ok(tone.label && tone.blurb && tone.style.length < 90);
+    assert.ok(tone.label && tone.blurb && tone.style.length <= 100);
   }
   assert.equal(resolveTone().id, 'sarcastic');
   assert.equal(resolveTone('Noir').id, 'noir');

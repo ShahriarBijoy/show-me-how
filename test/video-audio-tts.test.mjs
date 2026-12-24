@@ -154,6 +154,7 @@ test('speak waits when a minute is full, but not for a used-up day, and never re
   const r = await speak(gemini({ fetch: spent, sleep: day }));
   assert.equal(spent.calls.length, 1); assert.deepEqual(day.waits, []);
   assert.match(r.stderr, /used up\. It resets in about 21 h\..*--tts-model gemini-3\.8-flash-lite-tts.*--tts system/);
+  assert.match(r.stderr, /flash-lite-tts \([^)]*sometimes adds words/, 'says what the lite model costs you');
   assert.match((await speak(gemini({ fetch: fakeFetch({ status: 429, text: 'limit: 10 requests per day. Please retry in 12m30s.' }) }))).stderr, /resets in about 13 min\./);
   const echo = await speak(gemini({ fetch: fakeFetch({ status: 400, text: 'bad key sekrit' }) }));
   assert.match(echo.stderr, /bad key \*\*\*/);

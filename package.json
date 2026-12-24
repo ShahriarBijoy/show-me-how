@@ -7,7 +7,7 @@
     "node": ">=20.9.0"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --import ./scripts/tmp-for-tests.mjs --test"
   },
   "dependencies": {
     "opentype.js": "^2.0.2",

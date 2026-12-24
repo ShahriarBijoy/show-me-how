@@ -100,7 +100,7 @@ What that looks like: [six panels on how the narrator and the cartoon stay in sy
 [![Flow leans on the cache, pleased with itself, until the bill lands on it](assets/readme/video/preview.webp)](assets/readme/video/the-cache-that-lied.mp4)
 It does topics too: why a cache lies, [in 67 seconds, with sound](assets/readme/video/the-cache-that-lied.mp4), from the [example storyboard](skills/video/references/example.storyboard.json) that ships with the skill.
 
-`/show-me-how:video` turns a PR, a file or a topic into a cartoon: Flow acts it out and never says a word, a narrator explains it and is not impressed.
+`/show-me-how:video` turns a PR, a file or a topic into a cartoon: Flow acts it out and never says a word, a narrator tells the story and enjoys it far too much.
 
 You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `.srt`, and the `.storyboard.json` it was made from. Edit a line in the storyboard, run the command on that file, and only the changed lines are recorded again.
 
@@ -109,7 +109,7 @@ You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `
 | Needs | For |
 |---|---|
 | `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
-| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day and a one-minute video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
 | no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
 
 ## Drawn in code

@@ -15,8 +15,8 @@ export const VOICES = [
 export const TONES = {
   sarcastic: {
     id: 'sarcastic', label: 'Sarcastic narrator', voice: 'Schedar', music: 'sneaky',
-    style: 'Dry, deadpan sarcasm. Unhurried and mildly disappointed.',
-    blurb: 'A deadpan narrator who has seen this bug before and is not angry, just disappointed.',
+    style: 'Lively, playful sarcasm with big swings in pitch and pace. Amused, animated, enjoying the disaster.',
+    blurb: 'A narrator who has seen this bug before, and is enjoying it far too much.',
   },
   documentary: {
     id: 'documentary', label: 'Nature documentary', voice: 'Enceladus', music: 'curious',

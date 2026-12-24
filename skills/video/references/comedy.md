@@ -1,6 +1,6 @@
 # How to be funny on purpose
 
-The format is a double act. **The narrator** is off screen, knows everything, and is mildly disappointed. **The mascot** never speaks, takes the job completely seriously, and does exactly what the system does, by hand. The comedy is the gap between the two. Neither of them ever finds it funny.
+The format is a double act. **The narrator** is off screen, knows everything, and enjoys the disaster. The enthusiasm is in the voice, so the words stay dry. **The mascot** never speaks, takes the job completely seriously, and does exactly what the system does, by hand. The comedy is the gap between the two. The mascot never finds it funny.
 
 ## Build it in this order
 
