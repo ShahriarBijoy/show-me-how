@@ -152,9 +152,11 @@ const transient = (message, waitMs) => Object.assign(new Error(message), { trans
 
 async function request({ backend, text, voice, style, model, env, fetch, timeoutMs }) {
   const keyVar = KEYS[backend];
-  if (!env[keyVar]) throw new Error(`${keyVar} is not set`);
+  const apiKey = env[keyVar]?.trim();
+  if (!apiKey) throw new Error(`${keyVar} is not set`);
+  if (/[^\x21-\x7e]/.test(apiKey)) throw new Error(`${keyVar} has characters in it that no key has; copy the key again`);
   const build = backend === 'gemini-api' ? buildGeminiTtsRequest : buildOpenRouterTtsRequest;
-  const { url, init } = build({ text, voice, style, model, apiKey: env[keyVar] });
+  const { url, init } = build({ text, voice, style, model, apiKey });
   // Reading the body inside the timed call matters here: speech is generated while it is sent, so
   // a stalled model can answer 200 straight away and then never finish.
   const readAll = async (u, i) => {
@@ -171,7 +173,7 @@ async function request({ backend, text, voice, style, model, env, fetch, timeout
   const { res, body } = answer;
   if (!res.ok) {
     if (res.status === 429 && DAILY.test(body)) throw new Error(dailyLimit(backend, model, serverWaitMs(res, body)));
-    const message = httpFailure(res.status, body, keyVar).replaceAll(env[keyVar], '***');
+    const message = httpFailure(res.status, body, keyVar);
     throw res.status === 429 || res.status >= 500 ? transient(message, serverWaitMs(res, body)) : new Error(message);
   }
   try {
@@ -250,6 +252,8 @@ export async function speak({ backend, text, voice = '', style = '', model = '',
       ...(clip.warning ? { warning: clip.warning } : {}),
     };
   } catch (err) {
-    return { ok: false, backend, out, stderr: err.message };
+    // the one way out for every error, wherever its text came from
+    const key = env[KEYS[backend]]?.trim();
+    return { ok: false, backend, out, stderr: key ? err.message.replaceAll(key, '***') : err.message };
   }
 }

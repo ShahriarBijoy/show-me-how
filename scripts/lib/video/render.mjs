@@ -1,15 +1,23 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import sharp from 'sharp';
+import { findOnPath } from '../which.mjs';
 
-export const FFMPEG_HINT = process.platform === 'win32' ? 'winget install Gyan.FFmpeg' : process.platform === 'darwin' ? 'brew install ffmpeg' : 'sudo apt install ffmpeg';
-
-// ffmpeg is looked up, never bundled: the npm builds are GPL binaries and this plugin is MIT.
-export function findFfmpeg({ env = process.env, run = spawnSync } = {}) {
-  const bin = env.FFMPEG_PATH || 'ffmpeg';
-  const r = run(bin, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 15000 });
-  if (r.status !== 0) return { ok: false, note: `ffmpeg not found. Install it with \`${FFMPEG_HINT}\` (or set FFMPEG_PATH), then run again.` };
-  if (!/libx264/.test(r.stdout)) return { ok: false, note: 'this ffmpeg has no libx264 encoder; install a full build' };
-  return { ok: true, bin, note: 'ffmpeg ready' };
+// ffmpeg is never shipped with the plugin: the builds on npm are GPL and this is MIT. Whoever has
+// none can fetch one of those builds with a single npm command. It needs no admin rights and no new
+// terminal, and it lives in the home folder because a plugin's own folder is replaced by updates.
+export function findFfmpeg({ env = process.env, run = spawnSync, home = homedir(), which = (c) => findOnPath(c, { env }), exists = existsSync } = {}) {
+  const own = join(home, '.show-me-how'), fetched = join(own, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  const install = `npm install --prefix "${own}" ffmpeg-static`;
+  let poor = false;
+  for (const bin of env.FFMPEG_PATH ? [env.FFMPEG_PATH] : [which('ffmpeg'), exists(fetched) ? fetched : null].filter(Boolean)) {
+    const r = run(bin, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 15000 });
+    if (r.status === 0 && /libx264/.test(r.stdout)) return { ok: true, bin, note: 'ffmpeg ready' };
+    poor ||= r.status === 0;
+  }
+  return { ok: false, install, note: `${env.FFMPEG_PATH ? 'FFMPEG_PATH does not work here' : poor ? 'the ffmpeg on this computer cannot write H.264 (no libx264)' : 'ffmpeg not found'}. \`${install}\` fetches one (about 80 MB, once, no admin rights).` };
 }
 
 const raster = (svg, width) => sharp(Buffer.from(svg)).resize(width === 1920 ? undefined : { width }).removeAlpha();
@@ -46,8 +54,9 @@ export async function encode({ frames, total, out, audio, fps, width = 1920, ffm
     }
     while (queue.length && !dead) await flush();
   } catch (e) {
-    // a frame that cannot be drawn must not leave ffmpeg waiting on its input forever
-    p.kill(); await exit; throw e;
+    // A frame that cannot be drawn must not leave ffmpeg waiting on its input forever. Outside
+    // Windows it takes a polite SIGTERM as "finish up", and finishing up means reading more input.
+    p.stdin.destroy(); p.kill('SIGKILL'); await exit; throw e;
   }
   p.stdin.end();
   const code = await exit;

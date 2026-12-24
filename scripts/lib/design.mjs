@@ -60,7 +60,11 @@ export function parseDesign(text) {
       if (section === 'mascot') {
         if (k === 'references') d.mascot.references = v ? v.split(',').map(s => s.trim()).filter(Boolean) : [];
         else if (k in d.mascot) d.mascot[k] = v;
-      } else if (section === 'font' && k === 'labels') d.font.labels = v;
+      } else if (section === 'font' && k === 'labels') {
+        // opening a network path tells that server who is asking, and this file may come with a pull request
+        if (/^[\\/]{2}/.test(v)) throw new Error(`show-me-how.md: the font must be on this computer, not on a network path ("${v}")`);
+        d.font.labels = v;
+      }
       else if (section === 'colors' && k in d.colors) {
         if (!HEX.test(v)) throw new Error(`show-me-how.md: color "${k}" must be a 6-digit hex like #F28C28, got "${v}"`);
         d.colors[k] = v.toUpperCase();

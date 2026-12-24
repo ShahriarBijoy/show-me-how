@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { tightenPauses } from './align.mjs';
 import { plainText, PAUSE_TAG } from './text.mjs';
 import { readWav } from './wav.mjs';
@@ -79,7 +79,9 @@ export async function systemSpeech({ text, voice = '', platform = process.platfo
     let spoke = voice;
     if (platform === 'win32') {
       writeFileSync(textFile, toSsml(text), 'utf8');
-      const r = must(await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', POWERSHELL], { env: { ...env, SMH_TTS_TEXT: textFile, SMH_TTS_OUT: wavFile, SMH_TTS_VOICE: voice } }), 'Windows speech');
+      // by its full path: a bare name would be looked for in the repo we are standing in first
+      const powershell = win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const r = must(await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', POWERSHELL], { env: { ...env, SMH_TTS_TEXT: textFile, SMH_TTS_OUT: wavFile, SMH_TTS_VOICE: voice } }), 'Windows speech');
       spoke = String(r.stdout).trim();
     } else if (platform === 'darwin') {
       writeFileSync(textFile, toSay(text), 'utf8');

@@ -15,6 +15,7 @@ import { World } from '../scripts/lib/video/sim.mjs';
 import { pages } from '../scripts/lib/video/page.mjs';
 import { catalog } from '../scripts/lib/video/catalog.mjs';
 import { encode, findFfmpeg } from '../scripts/lib/video/render.mjs';
+import { findOnPath } from '../scripts/lib/which.mjs';
 import { propBox } from '../scripts/lib/video/props/index.mjs';
 import { SFX } from '../scripts/lib/video/audio/sfx.mjs';
 import { DEFAULTS, parseDesign } from '../scripts/lib/design.mjs';
@@ -238,8 +239,13 @@ test('## Video settings parse, and bad ones say what is allowed', () => {
   assert.throws(() => parseDesign('## Video\nmusic: loud\n'), /music must be on \| off, got "loud"/);
 });
 
-test('a missing ffmpeg is reported with the install command', () => {
-  assert.match(findFfmpeg({ env: {}, run: () => ({ status: null }) }).note, /ffmpeg not found\. Install it with `.+`/);
+test('ffmpeg: the one on PATH, else the one npm fetched, else the command that fetches it', () => {
+  const none = { env: {}, home: '/h', which: () => null, exists: () => false }, good = (bin) => ({ status: 0, stdout: `libx264 ${bin}` });
+  const missing = findFfmpeg(none);
+  assert.equal(missing.ok, false); assert.match(missing.install, /^npm install --prefix ".*\.show-me-how" ffmpeg-static$/); assert.ok(missing.note.includes(missing.install));
+  assert.equal(findFfmpeg({ ...none, which: () => '/usr/bin/ffmpeg', run: good }).bin, '/usr/bin/ffmpeg');
+  const fetched = findFfmpeg({ ...none, which: () => '/usr/bin/ffmpeg', exists: () => true, run: (bin) => (bin === '/usr/bin/ffmpeg' ? { status: 0, stdout: 'libopenh264' } : good(bin)) });
+  assert.match(fetched.bin, /ffmpeg-static/, 'a build that cannot write H.264 is passed over');
   assert.equal(findFfmpeg({ env: { FFMPEG_PATH: '/x/ffmpeg' }, run: (bin) => ({ status: 0, stdout: `libx264 ${bin}` }) }).bin, '/x/ffmpeg');
 });
 
@@ -354,7 +360,22 @@ test('lettering is as big as its words, on the stage and for whoever walks up to
   assert.equal(propBox('box').w, 220); assert.equal(propBox('custom', { w: 90, h: 40 }).h, 40);
 });
 
-test('a render that goes wrong ends at once and says why', { skip: !findFfmpeg().ok && 'no ffmpeg' }, async () => {
+test('a program is looked for on PATH only, never in the folder we stand in', () => {
+  const at = (path, platform, ...files) => findOnPath('ffmpeg', { env: { Path: path }, platform, exists: (f) => files.includes(f) });
+  assert.equal(at('.;;C:\\tools;"D:\\my bin"', 'win32', '.\\ffmpeg.exe', 'ffmpeg.exe', 'D:\\my bin\\ffmpeg.exe'), 'D:\\my bin\\ffmpeg.exe');
+  assert.equal(at('.::/usr/bin', 'linux', 'ffmpeg', './ffmpeg'), null);
+  assert.equal(at('/opt/bin:/usr/bin', 'linux', '/usr/bin/ffmpeg'), '/usr/bin/ffmpeg');
+});
+
+test('a storyboard can only show pictures from its own folder, and a font cannot be a network path', async () => {
+  const load = (src) => stageFor({ sb: board([{ do: [{ act: 'wait' }] }], { props: { pic: { is: 'image', src } } }), design: DEFAULTS, cwd: '.', base: tmpdir(), env: {} });
+  for (const src of ['../../secret.png', '..\\x.png', '/etc/x.png', 'C:\\x.png', '\\\\server\\share\\x.png', '//server/share/x.png', 'notes.svg']) await assert.rejects(load(src), /own folder/, src);
+  await assert.rejects(load('not-there.png'), /not found/);
+  assert.throws(() => parseDesign('## Font\nlabels: \\\\server\\share\\a.ttf\n'), /network path/);
+  assert.equal(parseDesign('## Font\nlabels: C:\\fonts\\a.ttf\n').font.labels, 'C:\\fonts\\a.ttf');
+});
+
+test('a render that goes wrong ends at once and says why', { timeout: 20_000, skip: !findFfmpeg().ok && 'no ffmpeg' }, async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"/>', dir = mkdtempSync(join(tmpdir(), 'smh-enc-'));
   await assert.rejects(encode({ frames: [svg, 'not a picture'], total: 2, out: join(dir, 'a.mp4'), fps: 30, width: 320 }));
   await assert.rejects(encode({ frames: Array(40).fill(svg), total: 40, out: join(dir, 'no', 'such', 'folder', 'a.mp4'), fps: 30, width: 320 }), /ffmpeg failed.*No such file/s);

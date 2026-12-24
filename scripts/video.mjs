@@ -35,7 +35,7 @@ async function main() {
   if (cmd === 'check') {
     const { findFfmpeg } = await import('./lib/video/render.mjs');
     const ff = findFfmpeg(), tts = M.pickTts(design, process.env);
-    return say({ ok: ff.ok, ffmpeg: ff.note, voice: tts.note, backend: tts.name, needsKey: !!tts.needsKey, tone: design.video.tone || null, mascot: design.mascot.name, rig: design.video.rig || null });
+    return say({ ok: ff.ok, ffmpeg: ff.note, ...(ff.install ? { install: ff.install } : {}), voice: tts.note, backend: tts.name, needsKey: !!tts.needsKey, tone: design.video.tone || null, mascot: design.mascot.name, rig: design.video.rig || null });
   }
   if (cmd === 'mascot') { need('out'); return say({ ok: true, ...(await M.mascotSheet({ design, out: resolve(opt.out) })) }); }
   need('storyboard');

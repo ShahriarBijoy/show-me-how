@@ -132,6 +132,16 @@ test('speak retries 429, 5xx, timeouts and empty audio, and waits as long as the
   }
 });
 
+test('no error repeats the key, not even one from the network layer', async () => {
+  const env = { GEMINI_API_KEY: ' secret-key-123\n' };
+  const leaky = fakeFetch(new Error('Headers.append: "secret-key-123" is an invalid header value'), new Error('secret-key-123'), new Error('sent secret-key-123'));
+  const r = await speak(gemini({ env, fetch: leaky, sleep: sleeper() }));
+  assert.equal(r.ok, false); assert.doesNotMatch(r.stderr, /secret-key/); assert.match(r.stderr, /\*\*\*/);
+  assert.equal(leaky.calls[0].init.headers['x-goog-api-key'], 'secret-key-123', 'a pasted newline is trimmed');
+  const odd = await speak(gemini({ env: { GEMINI_API_KEY: 'abc\u2026def' }, fetch: fakeFetch(), sleep: sleeper() }));
+  assert.match(odd.stderr, /copy the key again/); assert.doesNotMatch(odd.stderr, /abc/);
+});
+
 test('speak waits when a minute is full, but not for a used-up day, and never repeats the key', async () => {
   const minute = sleeper(), full = fakeFetch({ status: 429, text: '{"error":{"message":"Rate limit exceeded (limit: 5 requests per minute). Please retry in 36.5s."}}' }, { json: spoken(wavB64(4)) });
   assert.equal((await speak(gemini({ fetch: full, sleep: minute }))).ok, true);
@@ -197,7 +207,7 @@ function fakeEngine({ voices = '' } = {}) {
     calls.push({ cmd, args, env, text: readFileSync(file, 'utf8') });
     if (cmd === 'espeak-ng') return { code: 1, stdout: '', stderr: 'spawn ENOENT' };
     writeFileSync(wav, encodeWav(speech(2, 22050), 22050));
-    return { code: 0, stdout: cmd === 'powershell.exe' ? 'Microsoft Hazel Desktop' : '', stderr: '' };
+    return { code: 0, stdout: /powershell\.exe$/.test(cmd) ? 'Microsoft Hazel Desktop' : '', stderr: '' };
   };
   run.calls = calls;
   return run;
@@ -209,7 +219,7 @@ test('the OS voice gets its text from a file, never from the command line', asyn
   const r = await speak({ backend: 'system', text: nasty, voice: 'Kore', out: outFile(), platform: 'win32', run: win, env: {} });
   assert.equal(r.ok, true, r.stderr);
   assert.equal(r.voice, 'Microsoft Hazel Desktop');
-  assert.equal(win.calls[0].cmd, 'powershell.exe');
+  assert.match(win.calls[0].cmd, /^[A-Za-z]:\\.*\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/, 'never looked up in the current folder');
   assert.ok(!JSON.stringify(win.calls[0].args).includes('whoami'));
   assert.equal(win.calls[0].env.SMH_TTS_VOICE, '', 'a Google voice name means nothing to the OS');
   assert.equal(win.calls[0].text, 'Run `rm -rf` &amp; "$(whoami)"; <break time="400ms"/> a &lt; b. Fine.');
