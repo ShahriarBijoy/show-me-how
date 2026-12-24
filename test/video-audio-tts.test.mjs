@@ -109,6 +109,9 @@ test('speak with openrouter posts to audio/speech and accepts the raw audio body
   assert.equal(init.headers.Authorization, 'Bearer or');
   assert.equal(init.headers['X-Title'], 'show-me-how');
   assert.deepEqual(body, { model: 'google/gemini-3.8-flash-tts', input: TEXT, voice: 'Kore', response_format: 'wav', instructions: 'Dry.' });
+  const pcm = Buffer.from(speech(4).map((v) => v * 32767).reduce((b, v, i) => (b.writeInt16LE(Math.round(v), i * 2), b), Buffer.alloc(4 * 24000 * 2))), other = fakeFetch({ bytes: pcm, headers: { 'content-type': 'audio/pcm' } });
+  const o = await speak({ backend: 'openrouter', text: TEXT, voice: 'alloy', model: 'openai/gpt-4o-mini-tts', out: outFile(), env: { OPENROUTER_API_KEY: 'or' }, fetch: other });
+  assert.equal(o.ok, true, o.stderr); assert.equal(other.calls[0].body.response_format, 'pcm'); assert.ok(Math.abs(o.seconds - 4) < 0.1);
   const bad = await speak({ backend: 'openrouter', text: TEXT, voice: 'Kore', out: outFile(), env: { OPENROUTER_API_KEY: 'or' }, sleep: sleeper(), fetch: fakeFetch({ bytes: Buffer.from('{"error":"no provider"}') }) });
   assert.match(bad.stderr, /openrouter returned no audio.*no provider/);
 });
@@ -151,6 +154,7 @@ test('speak waits when a minute is full, but not for a used-up day, and never re
   const r = await speak(gemini({ fetch: spent, sleep: day }));
   assert.equal(spent.calls.length, 1); assert.deepEqual(day.waits, []);
   assert.match(r.stderr, /used up\. It resets in about 21 h\..*--tts-model gemini-3\.8-flash-lite-tts.*--tts system/);
+  assert.match((await speak(gemini({ fetch: fakeFetch({ status: 429, text: 'limit: 10 requests per day. Please retry in 12m30s.' }) }))).stderr, /resets in about 13 min\./);
   const echo = await speak(gemini({ fetch: fakeFetch({ status: 400, text: 'bad key sekrit' }) }));
   assert.match(echo.stderr, /bad key \*\*\*/);
 });

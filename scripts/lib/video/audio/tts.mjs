@@ -97,7 +97,8 @@ export function buildGeminiTtsRequest({ text, voice, style = '', model, apiKey }
 }
 
 export function buildOpenRouterTtsRequest({ text, voice, style = '', model, apiKey }) {
-  const body = { model, input: text, voice, response_format: 'wav' };
+  // OpenRouter gives a WAV for Google's voices; most other vendors refuse that and send bare samples
+  const body = { model, input: text, voice, response_format: /gemini/i.test(model) ? 'wav' : 'pcm' };
   if (style) body.instructions = style;
   return {
     url: OPENROUTER_TTS_ENDPOINT,
@@ -144,7 +145,7 @@ function serverWaitMs(res, bodyText) {
 // Waiting out a daily limit is pointless, so it is not retried, and the message says what else works.
 const DAILY = /requests? per day|PerDay|daily (limit|quota)/i;
 function dailyLimit(backend, model, waitMs) {
-  const lite = TTS_MODELS.find((m) => !m.default).id, hours = waitMs > 0 ? ` It resets in about ${Math.max(1, Math.round(waitMs / 3600e3))} h.` : '';
+  const lite = TTS_MODELS.find((m) => !m.default).id, hours = waitMs > 0 ? ` It resets in about ${waitMs < 5400e3 ? `${Math.ceil(waitMs / 60e3)} min` : `${Math.round(waitMs / 3600e3)} h`}.` : '';
   return `today's free requests for ${model} are used up.${hours} Options: ${model.endsWith(lite) ? '' : `--tts-model ${lite} (same voices, its own daily limit), `}--tts silent (text on screen and music), --tts system (this computer's voice), or turn on billing for the ${KEYS[backend]} project`;
 }
 
