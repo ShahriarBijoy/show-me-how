@@ -460,7 +460,10 @@ test('hands let go of what is taken, tossed or blown up, and put one thing down 
 test('a rattle keeps the tilt a prop had, and the camera does not follow anybody out of the picture', () => {
   const w = perform({ props: { sign: { is: 'sign', x: 0.6, rot: 20 }, srv: { is: 'server', x: 0.8 } } }, [{ who: 'sign', act: 'shake' }, { who: 'srv', act: 'topple' }, { who: 'srv', act: 'shake' }], [{ who: 'mascot', act: 'stare' }]).until(9);
   assert.equal(w.prop('sign').rot, 20); assert.equal(w.prop('srv').rot, 90);
-  assert.ok(perform({ actors: { mascot: { x: 0.25 }, clerk: { x: 0.75 } } }, [{ act: 'zoom', on: 'clerk' }, { who: 'clerk', act: 'exit' }], [{ who: 'mascot', act: 'stare' }]).until(9).cam.x <= STAGE_W + 30);
+  const after = (act) => perform({ actors: { mascot: { x: 0.25 }, clerk: { x: 0.75 } } }, [{ act: 'zoom', on: 'clerk' }, { who: 'clerk', act }], [{ who: 'mascot', act: 'stare', for: 2 }]).until(9).cam;
+  const left = after('exit'), gone = after('vanish');
+  assert.ok(Math.abs(left.zoom - 1) < 0.02 && Math.abs(left.x - STAGE_W / 2) < 10, `the whole stage again: ${JSON.stringify(left)}`);
+  assert.ok(gone.zoom > 1.5 && Math.abs(gone.x - 0.75 * STAGE_W) < 10, `still on the spot: ${JSON.stringify(gone)}`);
 });
 
 test('a melted mascot takes its antenna down with it', () => {

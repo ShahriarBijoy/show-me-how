@@ -222,8 +222,9 @@ export class World {
     let x = 960, y = 476;
     if (z !== 1) {
       let q = to.on ? this.where(to.on) : null;
-      // somebody who has left is not followed into the white: the camera stays where it last saw them
-      if (q && !(q.actor ?? q.prop).hidden && q.x > 0 && q.x < STAGE.W) this.seen = { to, q }; else if (q && this.seen?.to === to) q = this.seen.q;
+      // somebody who walks off is not followed into the white: back to the whole stage. Somebody who disappears on it leaves the camera staring at the spot.
+      if (q && (q.x <= 0 || q.x >= STAGE.W)) return { x, y, zoom: 1 };
+      if (q && !(q.actor ?? q.prop).hidden) this.seen = { to, q }; else if (q && this.seen?.to === to) q = this.seen.q;
       x = q ? q.x : (to.x ?? 0.5) * STAGE.W; y = q ? STAGE.GROUND - (q.y + q.h * (q.actor ? 0.62 : 0.5)) : to.y !== undefined ? STAGE.GROUND - to.y * STAGE.H : 476;
     }
     return { x, y, zoom: z };
