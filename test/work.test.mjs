@@ -48,10 +48,10 @@ test('a video run leaves the mp4 and nothing else, and the mp4 can be opened aga
 
 test('subtitles are a file only when they are not in the picture', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
   const dir = tmp(), board = join(dir, 'x.storyboard.json'), sb = structuredClone(BOARD); delete sb.scenes[0].props;
-  writeFileSync(join(dir, 'show-me-how.md'), '## Video\ntts: system\n'); writeFileSync(board, JSON.stringify({ ...sb, captions: false }));
+  writeFileSync(board, JSON.stringify({ ...sb, captions: false }));
   const { render, readStoryboard } = await import('../scripts/lib/video/make.mjs');
-  const design = { ...DEFAULTS, video: { ...DEFAULTS.video, tts: 'system' } }, out = join(dir, 'x.mp4');
-  const r = await render({ sb: readStoryboard(board).sb, design, cwd: dir, base: dir, voice: {}, music: 'none', out, scratch: join(dir, 's'), width: 320 });
+  const design = { ...DEFAULTS, video: { ...DEFAULTS.video, tts: 'gemini-api' } }, out = join(dir, 'x.mp4');
+  const r = await render({ sb: readStoryboard(board).sb, design, cwd: dir, base: dir, voice: {}, music: 'none', out, scratch: join(dir, 's'), width: 320, env: { ...process.env, GEMINI_API_KEY: 'k' } }); // a narrator, but nothing to record
   assert.equal(r.srt, join(dir, 'x.srt')); assert.match(readFileSync(r.srt, 'utf8'), /Flow kicks the box\./);
 });
 
