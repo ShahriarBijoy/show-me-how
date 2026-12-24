@@ -29,6 +29,7 @@ export function planTakes(lines, limit = TAKE_WORDS) {
 const SURE = 0.97;
 const CAUTION = 2.5; // the evidence is less independent than the sums below assume, so it counts for less
 const NONE = { comma: 0.35, sentence: 0.05 }; // how often a narrator leaves no pause there
+const MOST = 16; // phrases said in one go, or silences in one phrase, at most
 const STRAY = { often: 0.06, mean: Math.log(0.24), sd: 0.35 }; // a short silence in the middle of a phrase
 
 function phrasesOf(texts) {
@@ -55,10 +56,10 @@ function deal(phrases, spoken, gaps, habits) {
   const pace = spoken[M] / said[N], stray = [0]; for (const g of gaps) stray.push(stray.at(-1) + bell(g, [STRAY.mean, STRAY.sd]) - Math.log(STRAY.often) / CAUTION);
   const before = grid(), after = grid(), steps = []; before[0][0] = after[N][M] = 0;
   // phrases m..n-1 are said in stretches i..j-1, with a pause after them
-  for (let n = 1; n <= N; n++) for (let m = n - 1, joined = 0; m >= Math.max(0, n - 7); m--) {
+  for (let n = 1; n <= N; n++) for (let m = n - 1, joined = 0; m >= Math.max(0, n - MOST); m--) {
     if (m < n - 1) { if (phrases[m].after === 'line') break; joined -= Math.log(NONE[phrases[m].after]) / CAUTION; }
     const need = (said[n] - said[m]) * pace;
-    for (let j = n === N ? M : 1; j <= (n === N ? M : M - 1); j++) for (let i = Math.max(0, j - 9); i < j; i++) {
+    for (let j = n === N ? M : 1; j <= (n === N ? M : M - 1); j++) for (let i = Math.max(0, j - MOST); i < j; i++) {
       if (before[m][i] === Infinity) continue;
       const took = spoken[j] - spoken[i], cost = joined + bell(took, [need, 0.15 + 0.22 * need]) + (j - i - 1) * Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (n < N ? bell(gaps[j - 1], habits[phrases[n - 1].after]) : 0);
       steps.push([m, i, n, j, cost]); before[n][j] = either(before[n][j], before[m][i] + cost);

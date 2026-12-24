@@ -64,6 +64,11 @@ test('lines in a script without spaces between words are told apart as well', ()
   assert.equal(sure, true); near(parts, truth);
 });
 
+test('long lists read without a breath are still told apart', () => {
+  const lines = Array.from({ length: 5 }, (_, i) => `${['one', 'two', 'three', 'four', 'five'][i]}, red, green, blue, black, white, pink, grey, brown, gold, teal.`), { samples, truth } = narrate(lines, { outer: 2 }), { parts, sure } = splitTake(lines, samples, RATE);
+  assert.equal(sure, true); near(parts, truth);
+});
+
 test('a take with lines missing or run together is never called sure', () => {
   assert.equal(splitTake(LINES, narrate(LINES.slice(0, 2)).samples, RATE).sure, false);
   assert.equal(splitTake(LINES, narrate([LINES.join(' ')], { inner: 0 }).samples, RATE).sure, false);
