@@ -20,6 +20,7 @@ const PEAK = {
 };
 // Faces, bubbles and lettering go with the main act instead of waiting for their turn after it.
 const WITH_IT = new Set(['say', 'mood', 'look', 'word', 'label', 'arrow', 'cross', 'check', 'circle', 'lines', 'confetti']);
+const FIELDS = ['id', 'caption', 'place', 'tint', 'actors', 'props', 'do', 'camera', 'set'];
 const MARKS = new Set(['label', 'arrow', 'cross', 'check', 'circle']);
 const READY = 0.7; // seconds an arrow needs to be drawn and a spring to settle
 
@@ -38,6 +39,7 @@ export function lintPanels(book) {
   if (!book.title) errors.push('title: missing');
   book.panels.forEach((p, i) => {
     const P = `panels[${i}]`, acts = p.do ?? [], here = (s) => s.replace(/scenes\[0\]( \([^)]*\))?(\.beats\[0\])?/g, P);
+    for (const k of Object.keys(p ?? {})) if (!FIELDS.includes(k) && k !== 'beats' && !/^[_$/]/.test(k)) warnings.push(`${P}: a panel has no "${k}", so it does nothing. It has: ${FIELDS.join(', ')}`);
     if (p.beats) errors.push(`${P}: a panel has no beats, it is one moment: put the acts in "do"`);
     if (typeof p.caption !== 'string' || !p.caption.trim()) errors.push(`${P}: needs a "caption", one line under the picture`);
     else if (words(p.caption) > 12) warnings.push(`${P}: the caption has ${words(p.caption)} words; 12 is the most that reads at a glance`);
@@ -46,7 +48,7 @@ export function lintPanels(book) {
     // an empty stage is fine to draw, so it is not an error here, only bad advice
     const r = lintStoryboard(asStoryboard({ title: 'x', cast: book.cast }, { ...p, do: acts.length ? acts : [{ act: 'wait' }] }));
     errors.push(...r.errors.filter((e) => !(i && e.startsWith('cast.'))).map(here));
-    warnings.push(...r.warnings.filter((w) => !/^(comedy|length):/.test(w)).map(here));
+    warnings.push(...r.warnings.filter((w) => !/^(comedy|length):|: a scene has no "/.test(w)).map(here));
     const main = mainOf(acts), actor = main && actTable(main.who, p) === ACTOR_ACTS;
     if (!acts.some((d) => isMain(d) && (p.actors?.[d.who] || p.actors?.[d.on] || p.actors?.[d.to]))) warnings.push(`${P}: nobody does anything; the mascot has to act the idea out, not stand next to it`);
     if (actor && seen.has(main.act)) warnings.push(`${P}: "${main.act}" was already the picture in panels[${seen.get(main.act)}]; give each panel its own action`);

@@ -124,3 +124,9 @@ test('one panel redrawn alone still comes with the sheet of the whole story', as
   assert.equal(await size([2]), await size());
   const r = await draw(b, { sheet: join(dir, 't.png'), only: [2] }); assert.deepEqual(r.panels.map((p) => p.panel), [2]); assert.deepEqual(readdirSync(r.out), ['02.webp']);
 });
+
+test('a field a panel does not have is named in the words of a panel', () => {
+  const said = lintPanels(book({ ...panel(), transition: 'slide', captoin: 'x' })).warnings.join('\n');
+  assert.match(said, /a panel has no "transition".*It has: id, caption, place/); assert.match(said, /a panel has no "captoin"/); assert.doesNotMatch(said, /scene/);
+  assert.doesNotMatch(lintPanels(book({ ...panel(), id: 'a', place: 'HERE', tint: 'flow', camera: { on: 'box', to: 1.4 } })).warnings.join('\n'), /has no/);
+});
