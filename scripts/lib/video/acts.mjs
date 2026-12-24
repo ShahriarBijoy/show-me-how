@@ -251,8 +251,8 @@ export const ACTOR_ACTS = {
       o.x = lerp(m.o0, px(c.to), clamp(jerk)); a.x = o.x - m.dir * m.gap;
       const phase = Math.abs(o.x - m.o0) / (150 * a.rig.size);
       stride(k, phase, m.dir, { reach: 52, lift: 20, bob: 5, lean: 0 });
-      pose.rot = m.dir * 27; pose.dx = 0; const reach = m.dir * 190;
-      hands(pose, reach, -150, reach + m.dir * 6, -86); pose.tilt = 0.5; pose.lid = 0.15; pose.shiver = 0.25; pose.lookX = m.dir * 0.4; o.rot = -m.dir * 1.2 * Math.abs(Math.sin(go * 20));
+      pose.rot = m.dir * 27; pose.dx = 0; const reach = m.dir * 158; // the hands stop at its edge: what is written on it stays readable
+      hands(pose, reach, -150, reach - m.dir * 16, -112); pose.tilt = 0.5; pose.lid = 0.15; pose.shiver = 0.25; pose.lookX = m.dir * 0.4; o.rot = -m.dir * 1.2 * Math.abs(Math.sin(go * 20));
       if (Math.floor(phase * 2) > m.steps) { m.steps = Math.floor(phase * 2); w.sound('creak', 0.35); w.fx('dust', { x: a.x - m.dir * 60, y: 0, n: 1 }); }
       if (Math.floor(k.t * 2) !== m.sw) { m.sw = Math.floor(k.t * 2); w.fx('sweat', { who: a.id }); }
       if (k.last) { o.rot = 0; o.settle(m.base); }

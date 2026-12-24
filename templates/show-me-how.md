@@ -6,7 +6,7 @@ name: Flow
 description: small solid-black blob, white dot eyes, thin legs, deadpan; a serious operator doing absurd but valid work
   # Describe shape, eyes, limbs, expression. What it is NOT is as useful as what it is.
 references:
-  # 1-3 image paths used as style references, one per line, e.g.
+  # 1-3 image paths of your artwork, one per line (for rig: below, and for image models), e.g.
   # - brand/mascot-front.png
 never: cute, sparkly eyes, clothing, standing in the corner watching
 
@@ -24,7 +24,8 @@ deadpan, absurd, clean
 
 ## Output
 docs: docs/show-me-how/
-backend: auto      # auto | codex | gemini-api | openai-api | openrouter | manual
+backend: auto      # auto = drawn in code, free, no key. An image model instead: codex | gemini-api | openai-api | openrouter | manual
+  # The next five lines only matter for an image model
 codex_model:       # codex model for image generation; empty = codex's own default
 codex_reasoning: low   # codex reasoning effort: minimal | low | medium | high
 image_model:           # gemini-api: gemini-3.1-flash-image (default) | gemini-3.1-flash-lite-image | gemini-3-pro-image

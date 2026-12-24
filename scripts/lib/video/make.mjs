@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { drawRig, NEUTRAL, parseRig } from './rig.mjs';
 import { MOODS, STAGE } from './acts.mjs';
 import { makePen } from './draw.mjs';
+import { overlap } from './fx.mjs';
 import { makeText, DEFAULT_FONT_FILE } from './text.mjs';
 import { castOf, lintStoryboard } from './storyboard.mjs';
 import { compileTimeline, spokenLines, toSrt } from './timeline.mjs';
@@ -150,11 +151,12 @@ async function loadImages(sb, base) {
   return images;
 }
 
-export async function stageFor({ sb, design, cwd, base, env = process.env }) {
+// `still` is for a storybook panel: always captioned, nobody mid-blink, and no voice to ask about.
+export async function stageFor({ sb, design, cwd, base, env = process.env, still = false }) {
   const cast = castOf(sb);
   const rigs = Object.fromEntries(Object.entries(cast).map(([id, r]) => [id, parseRig(r === 'mascot' ? design.video.rig : r)]));
   const lead = Object.keys(cast).find((k) => cast[k] === 'mascot') ?? Object.keys(cast)[0];
-  return { rigs, lead, text: makeText(fontOf(design, cwd)), colors: { ink: '#111111', paper: '#ffffff', ...design.colors }, defaults: { mood: sb.mood }, fps: FPS, captions: pickTts(design, env).name === 'silent' || (sb.captions ?? design.video.captions !== 'off'), // with nobody talking, the words have to be somewhere
+  return { rigs, lead, text: makeText(fontOf(design, cwd)), colors: { ink: '#111111', paper: '#ffffff', ...design.colors }, defaults: { mood: sb.mood }, fps: FPS, still, captions: still || pickTts(design, env).name === 'silent' || (sb.captions ?? design.video.captions !== 'off'), // with nobody talking, the words have to be somewhere
     images: await loadImages(sb, base) };
 }
 
@@ -174,18 +176,27 @@ export function keyMoments(tl, max = 24) {
 
 // What a person would circle on the contact sheet: things half outside the picture, and things
 // standing inside each other. Said in words, because an author who cannot see the sheet well still
-// has to fix it. Whatever is moving, falling, carried or deliberately behind is left alone.
-export function layoutNotes() {
+// has to fix it. Whatever is moving, falling, carried or deliberately behind is left alone, except in
+// a still: there nothing moves on, so what is cut off stays cut off.
+export function layoutNotes({ still = false } = {}) {
   const notes = new Map();
   const inspect = (world, sc, t) => {
     const things = [
-      ...[...world.actors.values()].filter((a) => !a.hidden && !a.flat && !a.melted && !a.down && Math.abs(a.vx) < 40).map((a) => ({ id: a.id, actor: a })),
-      ...[...world.props.values()].filter((o) => !['custom', 'text', 'image'].includes(o.is) && !o.hidden && !o.heldBy && !o.flight && o.alpha > 0.5 && o.reveal > 0.9 && o.z >= 0).map((o) => ({ id: o.id, prop: o })),
+      ...[...world.actors.values()].filter((a) => !a.hidden && !a.flat && !a.melted && !a.down && (still || Math.abs(a.vx) < 40) && !world.clips.some((c) => c.who === a.id && c.started && !c.done && ['enter', 'exit', 'peek'].includes(c.act))).map((a) => ({ id: a.id, actor: a })),
+      ...[...world.props.values()].filter((o) => !['custom', 'text', 'image', 'spotlight'].includes(o.is) && !o.hidden && !o.heldBy && !o.flight && o.alpha > 0.5 && o.reveal > 0.9 && o.z >= 0).map((o) => ({ id: o.id, prop: o })),
     ].map((q) => ({ ...q, ...world.where(q.id) }));
     const note = (key, text) => { if (!notes.has(sc.index + key)) notes.set(sc.index + key, `scenes[${sc.index}] at ${t.toFixed(1)}s: ${text}`); };
-    for (const q of things) {
-      const out = Math.max(40 - (q.x - q.w / 2), q.x + q.w / 2 - (STAGE.W - 40)) / q.w;
-      if (out > 0.15) note(q.id, `${q.id} is ${Math.round(Math.min(1, out) * 100)}% outside the panel (x ${(q.x / STAGE.W).toFixed(2)}, ${(q.w / STAGE.W).toFixed(2)} wide)`);
+    // the frame is at 62; in a film nobody minds a corner that is out of it for a second
+    const edge = still ? 62 : 40, others = still ? [...world.props.values()].filter((o) => !o.hidden && o.z >= 0 && o.alpha > 0.5 && o.is !== 'spotlight') : [];
+    for (const q of [...things, ...others]) {
+      // boxes are a little wider than what is drawn in them, and lettering is as wide as it is
+      const w = still && q.actor ? q.w * 0.84 : q.is === 'text' ? world.text.measure(String(q.params.label ?? ''), { size: q.h, maxWidth: q.w }).width : q.w, out = Math.max(edge - (q.x - w / 2), q.x + w / 2 - (STAGE.W - edge)) / w, over = (q.y + q.h - (STAGE.GROUND - 56)) / q.h;
+      if (out > (still ? 0.07 : 0.15)) note(q.id, `${q.id} is ${Math.round(Math.min(1, out) * 100)}% outside the panel (x ${(q.x / STAGE.W).toFixed(2)}, ${(q.w / STAGE.W).toFixed(2)} wide)`);
+      if (still && over > 0.1) note(`${q.id}^`, `${q.id} is ${Math.round(Math.min(1, over) * 100)}% above the top of the panel`);
+    }
+    for (const l of world.lettering ?? []) for (const b of world.bodies()) {
+      if (b.id === l.on) continue;
+      if (l.burst ? b.actor && overlap(l, b) > 0.35 * b.w * b.h : overlap(l, b) > 0.25 * l.w * l.h) note(`${l.text}/${b.id}`, l.burst ? `the burst "${l.text}" covers ${b.id}` : `the label "${l.text}" is written across ${b.id}`);
     }
     things.forEach((a, i) => things.slice(i + 1).forEach((b) => {
       if (a.prop?.on || b.prop?.on || a.y > b.y + b.h * 0.7 || b.y > a.y + a.h * 0.7) return;

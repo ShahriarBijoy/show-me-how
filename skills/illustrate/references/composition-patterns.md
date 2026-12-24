@@ -2,7 +2,7 @@
 
 ## Basic structure types
 
-Pick one structure; don't mix too many.
+Pick one structure; don't mix too many. Drawn in code, a panel is one scene on one floor.
 
 ### Workflow
 
@@ -44,13 +44,13 @@ How: stacked boxes, not a formal pyramid; the mascot hauls bricks or builds besi
 
 Good for: idea -> launch, user journey, content handoff path, learning path.
 
-How: one winding path, few nodes, the mascot leading a line or walking.
+How: drawn in code, one panel per stop, with the mascot arriving at each. From an image model, one winding path, few nodes, the mascot leading a line or walking.
 
 ### Mini comic panels
 
 Good for: failure -> success, the real process, complaints, before/after using something.
 
-How: 2-4 small scenes, one action per panel.
+How: drawn in code, each small scene is a panel of its own. From an image model, 2-4 small scenes, one action each.
 
 ## Beat sheet (what each panel of a storybook does)
 
@@ -80,7 +80,7 @@ Reinvent the metaphor from the current article every time; never reuse old image
 ### Object pool
 
 - Cardboard box, drawer, old machine, funnel, scale, mailbox, door, well, ladder, water pipe, ball of string, sluice gate, turntable, black box, hole punch, pasta press, clothesline, odd workstation.
-- Pick only 1-2 per image; don't pile up.
+- Pick only 1-2 per image; don't pile up. Drawn in code, the catalog is the pool; something it lacks can be a `custom` prop made of a few shapes.
 
 ### Mascot action pool
 

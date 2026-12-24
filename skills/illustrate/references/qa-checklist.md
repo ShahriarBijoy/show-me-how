@@ -1,45 +1,32 @@
-# QA Checklist
+# QA checklist
+
+Look at every panel on its own, as somebody who has not read the code.
 
 ## Must pass
 
-- It is 16:9 landscape.
-- Background is clean white.
-- The mascot is present.
-- The mascot carries the core action, not just decoration.
-- Continuity — same mascot and drawing style as the previous panel; the mascot's physical action is different from every earlier panel (the main object may carry over).
-- The image is absurd, creative, interesting.
-- Clean and simple; subject no more than ~60% of the canvas.
-- One image tells only one core structure.
-- No text/letters visible in the image (labels are ours).
-- `flow` only for main path or arrows.
-- `warn` only for emphasis, problems, reminders or results.
-- `note` only for supplementary notes, feedback or system state.
+- Cover the caption: the picture alone still says what happens.
+- The mascot does the thing the panel is about. It is not standing next to it, pointing at it, or thinking about it (one of those per storybook is fine).
+- Its act is different from every earlier panel.
+- One idea, one main object, at least a third of the picture empty.
+- Every word can be read: nothing covers a label, no label sits on a line, nothing runs out of the frame.
+- An arrow goes the way the data goes, and `flow` / `warn` / `note` mean movement / trouble / side note.
+- Names and numbers on the props are the real ones from the sources.
 
-## Failure signals
+## What to do about it
 
-Regenerate or locally edit if:
+- Ordinary: swap the prop for something low-tech and slightly wrong (a cookie jar for a cache, a bouncer's gate for auth), or let the act fail.
+- Crowded: delete a prop, then a label. Split the panel if two things happen.
+- Reads as a diagram: remove arrows until the mascot's act has to explain it.
+- The moment is wrong (already over, not started): move `shot` on that act, or give the move more distance.
+- Something is hidden behind something: change `x`, or label the other side with `side`.
 
-- A title like "Common pitfalls / Workflow / System architecture / Roadmap" in the top-left.
-- The mascot looks like a generic mascot, meme sticker or cute cartoon.
-- The image looks like PPT, course slides, a formal flowchart.
-- Too many elements, arrows, nodes.
-- Any text, letters or numbers appear in the image itself.
-- Background has paper texture, shadow, gradient, beige, noise.
-- Real UI screenshot or techy interface.
-- Too rigid, no absurd metaphor.
-- The mascot performs the same action as an earlier panel, or the style/character drifts from the previous panel.
+The first thought should be "that's a bit odd", the second "ah, I get it", within a second or two. If it looks like a slide, it failed.
 
-## Iteration moves
+## Only for image models
 
-- Too ordinary: make the mascot the subject of the action; add a strange-but-valid metaphor.
-- Too complex: delete nodes; keep one action and 3-5 label slots.
-- Too cute: emphasize deadpan, blank serious expression, not cute, not mascot-poster.
-- Too PPT: remove title, borders, tidy grid and excess arrows; make it a hand-drawn scene.
-- Repeats an earlier panel's action: keep the meaning and the main object; give the mascot a different physical action.
-- Text appeared in the image: regenerate with a stronger no-text instruction; do not attempt to edit it out.
-
-## Delivery judgment
-
-A high-quality image should make the reader first think "that's a bit odd", then understand the structure within one second.
-
-If at first glance it looks like a tutorial page rather than an absurd product sketch on blank paper, it fails.
+- 16:9, clean white background, no texture, shadow or gradient.
+- No text, letters or numbers inside the generated image: labels are added afterwards.
+- Same mascot and drawing style as the panel before.
+- Too cute: ask for deadpan, blank, serious. Too much like a slide: no title, borders or grid, a hand-drawn scene.
+- Repeats an earlier action: keep the meaning and the main object, ask for a different physical action.
+- Text appeared: regenerate with a stronger no-text instruction; do not try to edit it out.

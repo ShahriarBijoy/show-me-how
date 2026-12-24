@@ -13,6 +13,8 @@ test('topicSlug caps length and trims dashes', () => {
   const long = 'a'.repeat(80);
   assert.equal(topicSlug(long).length, 60);
   assert.equal(topicSlug('--hello--'), 'hello');
+  assert.equal(topicSlug('PR 9: run the same skills under Claude Code, Codex and OpenCode today'), 'pr-9-run-the-same-skills-under-claude-code-codex-and');
+  assert.equal(topicSlug('exactly sixty letters are fine and they stay just as they are'), 'exactly-sixty-letters-are-fine-and-they-stay-just-as-they');
   assert.equal(topicSlug(''), 'untitled');
 });
 

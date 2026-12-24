@@ -34,13 +34,13 @@ function synthetic(clips, actors, t0) {
 
 // Yields one SVG string per frame (or null with draw:false, which is how the sound cues are
 // collected before anything is rasterised). Read `cues` after the generator is exhausted.
-export function* pages(timeline, { rigs, lead, text, colors, fps = 30, defaults, images, captions = true, draw = true, cues = [], from = 0, only, inspect }) {
+export function* pages(timeline, { rigs, lead, text, colors, fps = 30, defaults, images, captions = true, draw = true, cues = [], from = 0, only, inspect, still }) {
   let frame = 0, prev = null;
   const wants = (i) => draw && i >= from && (!only || only.has(i));
   const lastScene = timeline.scenes.at(-1);
   for (const [si, sc] of timeline.scenes.entries()) {
     const n1 = sc === lastScene ? Math.ceil(sc.t1 * fps) : Math.round(sc.t1 * fps);
-    const env = { rigs, text, colors, defaults, fps, images };
+    const env = { rigs, text, colors, defaults, fps, images, still };
     let world = null;
     if (sc.kind === 'stage') world = new World(sc, env);
     if (sc.kind === 'title') world = new World(synthetic([
@@ -59,7 +59,6 @@ export function* pages(timeline, { rigs, lead, text, colors, fps = 30, defaults,
       world?.step();
       const t = (frame - start) / fps, T = (n1 - start) / fps, boil = Math.floor(frame / fps * 5);
       const keep = draw && frame >= n1 - 1; // the next scene's slide needs our last picture
-      if (inspect && sc.kind === 'stage' && wants(frame)) inspect(world, sc, frame / fps);
       if (!wants(frame) && !keep) { if (!draw) yield null; else yield null; continue; }
       const tint = sc.tint ? colors[sc.tint] : null;
       const opt = { tint, corner: 1, boil }; // the note always in the same place, or it hops about at every cut
@@ -68,6 +67,7 @@ export function* pages(timeline, { rigs, lead, text, colors, fps = 30, defaults,
       else {
         const note = sc.place ? placeRect(sc.place, text, opt.corner) : null;
         const { stage, screen } = world.draw(note, tint ? mix(tint, 0.1) : PAPER);
+        if (inspect && sc.kind === 'stage' && wants(frame)) inspect(world, sc, frame / fps);
         let extra = '';
         if (sc.kind === 'title') extra = titleText(sc, t, { text, colors });
         if (sc.kind === 'end') extra = endText(sc, t, { text, colors, boil });

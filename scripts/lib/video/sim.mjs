@@ -130,9 +130,11 @@ class Prop {
 }
 
 export class World {
-  constructor(scene, { rigs, text, colors, defaults = {}, fps = 30, images }) {
+  constructor(scene, { rigs, text, colors, defaults = {}, fps = 30, images, still }) {
     Object.assign(this, { scene, text, colors, fps, images, t: 0, frame: 0, sounds: [], fxs: [], quakes: [] });
     this.actors = new Map(Object.entries(scene.actors ?? {}).map(([id, init]) => [id, new Actor(id, rigs[id], init, defaults)]));
+    this.still = still;
+    if (still) for (const a of this.actors.values()) a.nextBlink = Infinity;
     this.props = new Map(); for (const [id, spec] of Object.entries(scene.props ?? {})) this.props.set(id, new Prop(id, spec, this));
     this.cam = { x: 960, y: 476, zoom: 1 }; this.camV = { x: 0, y: 0, zoom: 0 }; this.camTo = { zoom: 1, T: 0.5 };
     this.clips = scene.clips.map((c) => ({ ...c, m: {}, started: false, done: false }));
@@ -151,6 +153,13 @@ export class World {
     if (a) return { x: a.x + a.cur.dx, y: Math.max(0, -a.cur.dy), w: 206 * a.rig.size * (a.flat ? 2.9 : a.melted ? 2.6 : 1), h: rigHeight(a.rig) * (a.flat ? 0.35 : a.melted ? 0.3 : a.down ? 0.6 : 1), actor: a };
     const o = this.props.get(ref);
     return o ? { x: o.x, y: o.y, w: o.w, h: o.h, prop: o } : null;
+  }
+
+  // What there is to cover on the stage, as boxes in picture coordinates.
+  bodies() {
+    const box = (id, q, k) => ({ id, x: q.x, y: STAGE.GROUND - q.y - q.h / 2, w: q.w * k, h: q.h });
+    return [...[...this.actors.values()].filter((a) => !a.hidden).map((a) => ({ ...box(a.id, this.where(a.id), a.down ? 2.6 : 0.84), actor: a })),
+      ...[...this.props.values()].filter((o) => !o.hidden && o.z >= 0 && o.alpha > 0.5 && !['custom', 'text', 'image', 'spotlight'].includes(o.is)).map((o) => ({ ...box(o.id, o, 0.92), prop: o }))];
   }
 
   // Everything that stands on something, lowest first: [thing, what it stands on].
@@ -254,6 +263,7 @@ export class World {
     if (avoid) { const z = this.cam.zoom; ctx.placed.push({ x: this.cam.x + (avoid.x + avoid.w / 2 - 960) / z, y: this.cam.y + (avoid.y + avoid.h / 2 - 476) / z, w: avoid.w / z, h: avoid.h / z }); }
     let under = '', over = '', screen = '';
     for (const f of this.fxs) { const s = FX[f.type].draw(f, t - f.t0, { ...ctx, pen: makePen({ seed: f.id * 17 + 3, boil }) }); if (FX[f.type].layer === 'under') under += s; else if (FX[f.type].layer === 'screen') screen += s; else over += s; }
+    this.lettering = ctx.placed.filter((r) => r.text); // where labels ended up, for the notes under a contact sheet
     let qx = 0, qy = 0;
     for (const q of this.quakes) { const age = t - q.t0; if (age < q.T) { const k = q.force * (1 - age / q.T); qx += (hash(boil, Math.round(t * 60), 1) - 0.5) * 2 * k; qy += (hash(boil, Math.round(t * 60), 2) - 0.5) * 2 * k; } }
     const c = this.cam;

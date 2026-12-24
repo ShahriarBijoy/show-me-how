@@ -1,17 +1,13 @@
 # Examples
 
-Two real runs of show-me-how on this repo, codex backend (`codex` 0.149.0,
-ChatGPT subscription), default Flow + Caveat brand. Working files (prompts,
-unlabelled generations) live in `.show-me-how/` during a run and are deleted
-afterwards; only the storybook ships. `hero.png` is the repo showcase image: a one-off panel drawn with the same
-pipeline (prompt at `assets/hero-prompt.txt`) to picture the motivation in the README.
+Three storybooks about this repo, each made by one command. The working files are deleted after a run; only the storybook ships.
 
-**`explain-label-overlay/`** — `/show-me-how:explain label overlay`, on how
-`scripts/label.mjs` puts words onto a finished picture. `explain` shows the
-storybook in chat and saves it too: [`explain-label-overlay.md`](explain-label-overlay/explain-label-overlay.md)
-with its four panels `01.png`-`04.png`, each carrying its caption strip, and `explain-label-overlay.html`, the same storybook as one shareable file.
+| Storybook | Command | Drawn by |
+|---|---|---|
+| [How the narrator and the cartoon stay in sync](how-the-narrator-and-the-cartoon-stay-in-sync/how-the-narrator-and-the-cartoon-stay-in-sync.md) | `/show-me-how:explain` | code, the default |
+| [explain-label-overlay](explain-label-overlay/explain-label-overlay.md) | `/show-me-how:explain label overlay` | an image model (`backend: codex`), August 2026 |
+| [write-doc-scripts](write-doc-scripts/write-doc-scripts.md) | `/show-me-how:write-doc scripts/` | an image model (`backend: codex`), August 2026 |
 
-**`write-doc-scripts/`** — `/show-me-how:write-doc scripts/`, a storybook tour
-of the plugin's four CLIs in five panels: [`write-doc-scripts.md`](write-doc-scripts/write-doc-scripts.md).
+Every folder has the panels, the `.md`, and an `.html` with the panels inside, one file you can send to anyone. The first one also has the [`.panels.json`](how-the-narrator-and-the-cartoon-stay-in-sync/how-the-narrator-and-the-cartoon-stay-in-sync.panels.json) its pictures are drawn from. The other two show what `backend: codex` gives you, and describe the plugin as it was then.
 
-`/show-me-how:pr-review` ships in v1 but has no example run here yet.
+`hero.png` is an image model's work too, from an earlier README (prompt: `assets/hero-prompt.txt`).

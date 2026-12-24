@@ -29,16 +29,16 @@ Write BRIEF (<=200 words): what changed, why (from the body/commits), how the pi
 
 ## 4. Illustrate
 
-MAX_IMAGES = 4. Beats: before → what changed → after, plus one twist panel if the PR carries a risk; a tiny PR (<=2 files) may be a single before/after panel.
+MAX_IMAGES = 5. Beats: before → what changed (two panels if it has two parts) → after, plus one twist panel if the PR carries a risk; a tiny PR (<=2 files) may be a single before/after panel.
 
 Invoke the `illustrate` skill (`skills/illustrate/SKILL.md`) from its step 0, with this brief block:
 
 ```
 MODE: doc
-TOPIC: pr-N-<title>
+TOPIC: pr-N-<title without a "feat:" or "fix(x):" in front>
 SOURCES: <files changed from step 2.1>, <URL>
 BRIEF: <the text from step 3>
-MAX_IMAGES: 4
+MAX_IMAGES: 5
 ```
 
 ## 5. Report
@@ -47,4 +47,4 @@ Illustrate writes `docs/show-me-how/pr-N-<slug>/pr-N-<slug>.md`. After it finish
 1. A 5-line "what this PR does" summary.
 2. The image paths it produced.
 3. The doc path.
-4. This offer, without running it: "Post this as a PR comment? Run: `gh pr comment N --body-file <doc>`"
+4. How to share it: "Send `<slug>.html` to your reviewers, or drag the panels into a comment on the PR page." Do not suggest `gh pr comment`: a comment made that way cannot show pictures from this computer.

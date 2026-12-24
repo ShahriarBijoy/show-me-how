@@ -5,26 +5,25 @@
 [![Node >=20.9](https://img.shields.io/badge/node-%3E%3D20.9-brightgreen.svg)](package.json)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757.svg)](https://code.claude.com/docs/en/plugins)
 [![Tests](https://img.shields.io/badge/tests-node%3Atest-informational.svg)](test)
-[![Image backends](https://img.shields.io/badge/backends-codex%20%7C%20gemini--api%20%7C%20openai--api%20%7C%20openrouter%20%7C%20manual-lightgrey.svg)](skills/illustrate/references/backends.md)
+[![Image model: none](https://img.shields.io/badge/image%20model-none-brightgreen.svg)](#drawn-in-code)
 
-A Claude Code plugin that explains code, features and PRs as short mascot comics, or as narrated cartoons, instead of walls of text. This README is one.
+A Claude Code plugin that explains code, features and PRs as short mascot comics, or as narrated cartoons, instead of walls of text. Everything is drawn in code: no image model, no key, no cost. This README is one.
 
 [![Flow looks for Codex everywhere, is told Codex is the room it is standing in, and faints](assets/readme/video/pr-9.webp)](assets/readme/video/pr-9-the-missing-codex.mp4)
 A real pull request of this repo, [#9](https://github.com/ShahriarBijoy/show-me-how/pull/9), explained by the plugin: 213 added lines in 92 seconds. [Watch it with sound](assets/readme/video/pr-9-the-missing-codex.mp4). It came from one command: `/show-me-how:video 9`.
 
-![example](examples/hero.png)
+[![A narrator shouts JUMP!, but Flow is still carrying a piano](examples/how-the-narrator-and-the-cartoon-stay-in-sync/05.webp)](examples/how-the-narrator-and-the-cartoon-stay-in-sync/how-the-narrator-and-the-cartoon-stay-in-sync.md)
+Or as a comic to read: one panel of [How the narrator and the cartoon stay in sync](examples/how-the-narrator-and-the-cartoon-stay-in-sync/how-the-narrator-and-the-cartoon-stay-in-sync.md), made with `/show-me-how:explain`.
 
 ## Why
 
 I have a bit of ADHD. A long design doc or a dense README is hard for me to get through, even when I care about what's in it; the attention runs out before the paragraphs do.
 
-![Flow buried under an endless scroll of paragraphs](assets/readme/why/01.webp)
-Long docs lose the reader before the paragraph ends.
+![Flow lies flattened under a tower of paper while a clock says page 2 of 40](assets/readme/why/01.webp)
 
 A picture of the idea, with a mascot acting it out, works for me like nothing else: I get it in one glance and it sticks. That's what this tool is for — dev teams handing knowledge to each other: the teammate who joins next week, the reviewer with 10 minutes, and anyone who reads the way I do. Instead of a long document nobody finishes, you share a short storyboard.
 
-![Flow hands a teammate a four-panel strip; the teammate gets it](assets/readme/why/02.webp)
-A short storyboard instead: the teammate gets it in one glance, and it sticks.
+![Flow carries a four-panel strip to a teammate, who gets it at once](assets/readme/why/02.webp)
 
 ## Install
 
@@ -56,9 +55,7 @@ source = "https://github.com/ShahriarBijoy/show-me-how.git"
 enabled = true
 ```
 
-In Codex, skills are called with `$`, not `/`: `$show-me-how:init`, `$show-me-how:explain label overlay`, or just say it in plain words. Codex draws with its own `image_gen` tool when you start it with `codex --enable image_generation`; without that flag it runs the same image script as Claude Code, which needs network approval from inside Codex's sandbox (see [Backends](#backends)).
-
-Two Codex-specific notes: it asks once per run to approve writing under the docs folder — say yes. And its `image_gen` tool keeps a PNG copy of every image it makes under `~/.codex/generated_images/` (Codex's own folder, not touched by this plugin); the finished panels in your docs folder are still WebP, so clear that folder whenever you like.
+In Codex, skills are called with `$`, not `/`: `$show-me-how:init`, `$show-me-how:explain label overlay`, or just say it in plain words. It asks once per run to approve writing under the docs folder: say yes.
 
 **OpenCode, Cursor, and any other agent that reads `SKILL.md`**
 
@@ -74,7 +71,7 @@ Needs Node >=20.9 and nothing else: the npm packages come with the plugin, and t
 
 | Command | Does | Example |
 |---|---|---|
-| `/show-me-how:init` | Sets up `show-me-how.md` (mascot, font, colors, backend) and draws one test image. | `/show-me-how:init` |
+| `/show-me-how:init` | Optional. Sets up `show-me-how.md` (your mascot, font, colors) and draws one test panel. | `/show-me-how:init` |
 | `/show-me-how:explain <topic>` | Explains a feature or concept as a storybook, in chat and on disk. | `/show-me-how:explain label overlay` |
 | `/show-me-how:write-doc [path\|folder\|topic]` | Writes the storybook to `docs/show-me-how/<topic>/`. | `/show-me-how:write-doc scripts/` |
 | `/show-me-how:pr-review [pr\|url]` | Draws what a PR does. Never posts or commits. | `/show-me-how:pr-review 412` |
@@ -82,19 +79,21 @@ Needs Node >=20.9 and nothing else: the npm packages come with the plugin, and t
 
 ## How it works
 
-![Flow reads a stack of source files with a magnifying glass and writes a tiny brief](assets/readme/how/01.webp)
+![Flow walks away from a tower of code with one page held overhead](assets/readme/how/01.webp)
 1. Reads the files or commits you point at and writes a brief under 200 words.
 
-![Flow pins four sticky notes on a wall: setup, action, twist, payoff](assets/readme/how/02.webp)
-2. Turns the brief into beats — setup, action, twist, payoff — one panel each, no padding.
+![Three sticky notes on the wall, setup, action, twist, and Flow holding up the fourth, payoff](assets/readme/how/02.webp)
+2. Turns the brief into beats (setup, action, twist, payoff), one panel each.
 
-![Flow paints four easels at once](assets/readme/how/03.webp)
-3. Generates every panel in parallel through the image backend, text-free.
+![A card that says who: mascot, act: push, what: box, and Flow doing exactly that](assets/readme/how/03.webp)
+3. Writes each panel as a few lines of JSON, draws them all in seconds, looks at the result and fixes what does not read.
 
-![Flow staples the labelled panels into one doc and posts a single HTML file](assets/readme/how/04.webp)
-4. Overlays labels and a caption in your brand font, then writes one markdown doc plus one self-contained HTML file.
+![Flow throws an envelope marked .html into the team's mailbox](assets/readme/how/04.webp)
+4. Writes one markdown doc plus one self-contained HTML file.
 
-Output: `docs/show-me-how/<topic>/<topic>.md` with `01.webp`, `02.webp`… inline, plus `<topic>.html` with the panels embedded — one file you can send to anyone.
+Output: `docs/show-me-how/<topic>/<topic>.md` with `01.webp`, `02.webp`… inline, plus `<topic>.html` with the panels embedded, one file you can send to anyone. `<topic>.panels.json` is what the pictures were drawn from: edit a caption or an act and ask for a redraw.
+
+What that looks like: [six panels on how the narrator and the cartoon stay in sync](examples/how-the-narrator-and-the-cartoon-stay-in-sync/how-the-narrator-and-the-cartoon-stay-in-sync.md), and [more examples](examples/README.md).
 
 ## Cartoons
 
@@ -107,39 +106,34 @@ You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `
 
 **Pick the narrator** in the command, or answer the one question it asks: `sarcastic` (default), `documentary`, `noir`, `hype`, `corporate`, `bedtime`, or `plain` for no jokes. Add `short` or `long` to change the length.
 
-**Nothing is generated as an image.** Flow is a puppet drawn in code, with joints, springs and 46 things it can do (`push`, `faint`, `stare`). So is the furniture, and so are the music and the sound effects. That makes it the same mascot in every frame, it costs nothing, and a one-minute film renders in about a minute.
-
 | Needs | For |
 |---|---|
 | `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
-| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY` (there it also counts as a key for [storybook images](#backends), which Google does charge for: pin `backend:` if you do not want that). The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
 | no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
 
-Your own mascot is one line in `show-me-how.md`, under `## Video`: `rig: "box #8A8F98 one-eye treads claws antenna"`. `node <plugin dir>/scripts/video.mjs mascot --out sheet.png` shows it in twelve poses.
+## Drawn in code
 
-## Backends
+![Flow walks past a signpost towards "code: free"; the other arm says "image model"](assets/readme/setup/01.webp)
 
-![Flow at a signpost with four roads: ChatGPT plan, API key, OpenRouter, by hand](assets/readme/setup/01.webp)
-Four ways to make pictures; `auto` takes the first road that is open.
+Flow is a puppet with joints, springs and 46 things it can do (`push`, `faint`, `stare`). The furniture is code too, and so are the music and the sound effects. That makes it the same mascot in every picture, it costs nothing, and it works offline. A panel takes about a second, a one-minute film about a minute.
 
-`auto` picks the first one that works, top to bottom:
+The one thing a puppet cannot do is look exactly like your existing artwork. For that, pin an image model with `backend:` in `show-me-how.md`:
 
-| Backend | Needs | ~Cost per panel |
+| `backend:` | Needs | ~Cost per panel |
 |---|---|---|
+| `auto` | nothing | free, drawn in code |
 | `codex` | `npm i -g @openai/codex && codex login` with a **paid ChatGPT plan** | included in the plan |
 | `gemini-api` | `GEMINI_API_KEY` ([key](https://aistudio.google.com/apikey)) | $0.03–0.13 · Nano Banana 2 |
 | `openai-api` | `OPENAI_API_KEY` ([key](https://platform.openai.com/api-keys)) | $0.01–0.30 · GPT Image 2 |
-| `openrouter` | `OPENROUTER_API_KEY` ([key](https://openrouter.ai/keys)) | $0.03–0.10 · Nano Banana 2, GPT Image 2, Seedream 5.0 Pro, 40+ more; real charge reported |
+| `openrouter` | `OPENROUTER_API_KEY` ([key](https://openrouter.ai/keys)) | $0.03–0.10 · Nano Banana 2, GPT Image 2, Seedream 5.0 Pro, 40+ more |
 | `manual` | nothing | free · paste the prompt file into any image tool, save the result back |
 
-Pin one with `backend:` in `show-me-how.md`; `image_model:` picks the model. `/show-me-how:init` shows the cost of each choice. Prices are list prices as of 2026-08.
-
-**Inside Codex:** its default sandbox blocks network and hides the `codex` binary from nested commands, so the `codex` backend cannot be nested. Start Codex with `--enable image_generation` and the skill uses the native `image_gen` tool directly (same paid ChatGPT plan); otherwise approve running the generate command outside the sandbox when asked, or use `manual`.
+Prices are list prices as of 2026-08. Details, and how it works inside Codex's sandbox: [backends.md](skills/illustrate/references/backends.md). Up to version 0.6, `auto` used an image model when it found one; pin it to keep that.
 
 ## Your own mascot
 
-![Flow swaps its own silhouette for a robot on a mascot sheet](assets/readme/setup/02.webp)
-Describe your character once; every panel from then on stars it instead of Flow.
+![A grey robot waves in the spotlight while Flow leaves the stage](assets/readme/setup/02.webp)
 
 `show-me-how.md` at the repo root (run `/show-me-how:init`, or write it by hand):
 
@@ -147,16 +141,17 @@ Describe your character once; every panel from then on stars it instead of Flow.
 ## Mascot
 name: Pixel
 description: a squat grey robot on tank treads, one big round lens for an eye, stubby claw arms; calm, methodical
-references:
-  - brand/pixel-front.png
 never: smiling, humanoid face, wheels instead of treads, standing idle
+
+## Video
+rig: "box #8A8F98 one-eye treads claws antenna"
 ```
 
-`description` and `never` go into every prompt; `references` are optional images used as style anchors. A silhouette that reads small (blob, box, simple robot) works best. Fonts, colors and the output folder live in the same file. (Before 0.5 this file was `design.md`; a legacy one starting with `# show-me-how design` still loads, and any other `design.md` is ignored.)
+`rig:` is the puppet, for panels and cartoons alike; `init` writes it from your description and shows you the character in twelve poses. A body is one of `blob round box tall drop ghost cloud`, then a color, then `one-eye`, `treads`, `wheels` or `no-legs`, `claws`, and any of `antenna`, `ears`, `horns`, `tuft`. Fonts, colors and the output folder live in the same file. (Before 0.5 this file was `design.md`; a legacy one starting with `# show-me-how design` still loads, and any other `design.md` is ignored.)
 
 ## Troubleshooting
 
-**macOS labels render in Helvetica instead of Caveat** — sharp resolves fonts through CoreText, so the font must be installed once for your user. `/show-me-how:init` offers to; by hand: `node "<plugin dir>/scripts/font.mjs" install`.
+**macOS labels render in Helvetica instead of Caveat.** Only with a pinned image model: its labels go through sharp, which finds fonts through CoreText, so the font must be installed once for your user: `node "<plugin dir>/scripts/font.mjs" install`.
 
 ## Credits
 
