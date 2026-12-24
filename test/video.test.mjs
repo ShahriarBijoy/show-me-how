@@ -9,7 +9,7 @@ import { ACTOR_ACTS, PROP_ACTS, STAGE_ACTS, MOODS } from '../scripts/lib/video/a
 import { BODIES, parseRig, drawRig, NEUTRAL } from '../scripts/lib/video/rig.mjs';
 import { makePen } from '../scripts/lib/video/draw.mjs';
 import { makeText } from '../scripts/lib/video/text.mjs';
-import { lintStoryboard } from '../scripts/lib/video/storyboard.mjs';
+import { castOf, lintStoryboard } from '../scripts/lib/video/storyboard.mjs';
 import { captionChunks, compileTimeline, spokenLines, toSrt } from '../scripts/lib/video/timeline.mjs';
 import { World } from '../scripts/lib/video/sim.mjs';
 import { pages } from '../scripts/lib/video/page.mjs';
@@ -79,6 +79,15 @@ test('lint refuses values that would crash or break the maths of a render', () =
   assert.match(lintStoryboard({ ...board([{ do: [{ act: 'wait' }] }]), tone: 'deadpan' }).errors.join(), /unknown tone "deadpan"/);
   assert.match(lintStoryboard(board([{ say: 404 }])).errors.join(), /"say" must be text/);
   assert.match(lintStoryboard({ ...board([{ do: [{ act: 'wait' }] }]), cast: { mascot: { eyeColor: '"/><g ' } } }).errors.join(), /eyeColor must be a 6-digit hex/);
+});
+
+test('naming a side character keeps the mascot; a cast without the mascot stays as it is', () => {
+  const two = { ...board([{ do: [{ who: 'mascot', act: 'wave' }] }]), cast: { clerk: 'box #8A8F98' } };
+  assert.deepEqual(lintStoryboard(two).errors, []);
+  assert.deepEqual(castOf(two), { mascot: 'mascot', clerk: 'box #8A8F98' });
+  assert.deepEqual(castOf({ scenes: [{ actors: { pixel: {} } }], cast: { pixel: 'box' } }), { pixel: 'box' }, 'Pixel stays the star of the title card');
+  assert.deepEqual(castOf({ scenes: [{ set: 'a' }], sets: { a: { actors: { mascot: {} } } }, cast: { pixel: 'box' } }).mascot, 'mascot');
+  assert.deepEqual([castOf({}), castOf({ cast: null, scenes: null })], [{ mascot: 'mascot' }, { mascot: 'mascot' }]);
 });
 
 test('lint accepts cues that are words, phrases, fractions, "end" and "after"', () => {
@@ -222,7 +231,7 @@ test('the catalog lists everything the linter accepts', () => {
 
 test('the example storyboard in the skill is valid', () => {
   const md = readFileSync(new URL('../skills/video/references/storyboard.md', import.meta.url), 'utf8');
-  const sb = JSON.parse(md.match(/```json\n([\s\S]+?)\n```/)[1]);
+  const sb = JSON.parse(md.match(/```json\r?\n([\s\S]+?)\r?\n```/)[1]);
   clean(sb);
 });
 

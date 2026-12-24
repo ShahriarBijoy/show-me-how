@@ -57,6 +57,12 @@ export function actTable(who, scene) {
 
 const wordCount = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
 
+// Naming a side character must not write the star out: a mascot somebody put on stage is in the cast.
+export function castOf(sb) {
+  const cast = sb.cast ?? {}, scenes = [...(Array.isArray(sb.scenes) ? sb.scenes : []), ...Object.values(sb.sets ?? {})];
+  return 'mascot' in cast || (Object.keys(cast).length && !scenes.some((s) => s?.actors?.mascot)) ? cast : { mascot: 'mascot', ...cast };
+}
+
 // Returns { errors: [], warnings: [] }. Errors stop a render; warnings are advice.
 export function lintStoryboard(sb) {
   const errors = [], warnings = [];
@@ -69,7 +75,7 @@ export function lintStoryboard(sb) {
   if (sb.length !== undefined && !(sb.length >= 10 && sb.length <= 300)) err('length', 'is the length you are aiming for in seconds, 10..300');
   if (sb.music && !['none', ...MUSIC_MOODS].includes(sb.music)) err('music', `unknown music "${sb.music}".${oneOf(sb.music, ['none', ...MUSIC_MOODS])}`);
   if (sb.outro?.say !== undefined && typeof sb.outro.say !== 'string') err('outro.say', 'must be text in quotes');
-  const cast = Object.keys(sb.cast ?? { mascot: 'mascot' });
+  const cast = Object.keys(castOf(sb));
 
   let spoken = 0, acts = 0; const mascotActs = new Map();
   sb.scenes.forEach((sc, si) => {

@@ -6,7 +6,7 @@ import { drawRig, NEUTRAL, parseRig } from './rig.mjs';
 import { MOODS, STAGE } from './acts.mjs';
 import { makePen } from './draw.mjs';
 import { makeText, DEFAULT_FONT_FILE } from './text.mjs';
-import { lintStoryboard } from './storyboard.mjs';
+import { castOf, lintStoryboard } from './storyboard.mjs';
 import { compileTimeline, spokenLines, toSrt } from './timeline.mjs';
 import { pages } from './page.mjs';
 import { contactSheet, encode, findFfmpeg, still } from './render.mjs';
@@ -120,7 +120,7 @@ async function loadImages(sb, base) {
 }
 
 export async function stageFor({ sb, design, cwd, base, env = process.env }) {
-  const cast = sb.cast && Object.keys(sb.cast).length ? sb.cast : { mascot: 'mascot' };
+  const cast = castOf(sb);
   const rigs = Object.fromEntries(Object.entries(cast).map(([id, r]) => [id, parseRig(r === 'mascot' ? design.video.rig : r)]));
   const lead = Object.keys(cast).find((k) => cast[k] === 'mascot') ?? Object.keys(cast)[0];
   const font = design.font.labels, fontFile = /\.(ttf|otf)$/i.test(font) ? resolve(cwd, font) : DEFAULT_FONT_FILE;
