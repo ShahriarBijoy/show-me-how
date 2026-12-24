@@ -24,8 +24,8 @@ export function planTakes(lines, limit = TAKE_WORDS) {
 // the phrases of the script is weighed: does each phrase take about as long as its words need, and is
 // each silence as long as this narrator's silences of that kind (comma, sentence, line)? How long
 // those are is learned from the take itself. The answer is a chance per cut, not a yes or no.
-// Tried on 22 takes in 9 voices (286 cuts, 2026-12): no cut above SURE was in the wrong place, and
-// about one in ten was below it, nearly all of them in the slowest voices.
+// Tried on 22 takes in 9 voices (308 lines, 2026-12): no line it kept was cut in the wrong place, and
+// it asked for one line in seven again, nearly all of them in the slowest voices.
 const SURE = 0.97;
 const CAUTION = 2.5; // the evidence is less independent than the sums below assume, so it counts for less
 const NONE = { comma: 0.35, sentence: 0.05 }; // how often a narrator leaves no pause there

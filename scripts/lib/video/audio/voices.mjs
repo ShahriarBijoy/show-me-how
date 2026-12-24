@@ -14,9 +14,9 @@ export const VOICES = [
 // narration line is its own call. Age, accent and gender belong to the choice of voice instead.
 export const TONES = {
   sarcastic: {
-    id: 'sarcastic', label: 'Sarcastic narrator', voice: 'Schedar', music: 'sneaky',
-    style: 'Dry, deadpan sarcasm. Unhurried and mildly disappointed.',
-    blurb: 'A deadpan narrator who has seen this bug before and is not angry, just disappointed.',
+    id: 'sarcastic', label: 'Sarcastic narrator', voice: 'Zubenelgenubi', music: 'sneaky',
+    style: 'Stand-up comedian telling a true story: energetic, incredulous, mock enthusiasm.',
+    blurb: 'A comedian telling a true story about your code, and enjoying it far too much.',
   },
   documentary: {
     id: 'documentary', label: 'Nature documentary', voice: 'Enceladus', music: 'curious',

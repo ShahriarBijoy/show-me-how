@@ -74,9 +74,10 @@ Look closer at a moment with `--at 12.4,12.8,13.2` (seconds). Fix, preview again
 
 `node "$PLUGIN/scripts/video.mjs" render --storyboard "BOARD" --scratch "SCRATCH" --out "DIR/SLUG.mp4" --cwd "REPO"`
 
-This takes about as long as the video itself; run it with a 10-minute timeout, or in the background if your harness needs that, and read the JSON line it prints. The narrator reads the whole script in one or a few requests, so a free Google key (ten requests a day per model) is enough for a few videos a day.
+This takes about as long as the video itself; run it with a 10-minute timeout, or in the background if your harness needs that, and read the JSON line it prints. The narrator reads about 170 words per request, and reads a line again only when it cannot be cut out cleanly, so a free Google key (ten requests a day per model) is enough for a few videos a day.
 
 - `ok:false` with `failed` lines: the narrator could not record them (key, quota, network). Show the first `stderr`. Recorded lines are kept, so running the same command again only retries the missing ones. When the day's free requests are used up, it names the options: take `--tts-model` first, then `--tts silent` (text and music). Tell the user which you take, and use the same one for every command of this video.
+- `warnings` that say a line "takes 9.1 s, but ... should take 3.0 s": the narrator said something else there. Delete the file it names and run the same command again; only that line is recorded.
 - `notes` name acts that started late because a character was still busy: fix the ones that spoil a joke (shorten `for`, move the act to another beat) and render again.
 
 Then preview once more with the same command as in step 5: it now uses the real voice timings. If a gag lands on the wrong word, fix its cue and re-render; unchanged lines are not recorded again.

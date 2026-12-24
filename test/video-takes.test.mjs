@@ -140,6 +140,8 @@ test('a recording that takes far too long for its words is reported by name', as
   const dir = scratch(), one = (says) => record({ sb: board(says), design, scratch: dir, env, speakFn });
   await one([LINES[0]]); await one([LINES[0], LINES[2]]); await one([LINES[0], LINES[2], LINES[3]]);
   assert.deepEqual((await one([LINES[0], LINES[2], LINES[3]])).warnings, []);
+  const list = 'Browser, cache, queue, worker, database.', slowly = async ({ out }) => { const x = new Float32Array(5.6 * RATE); for (let i = 0; i < 5; i++) x.set(hum(0.64, 200), Math.round(i * 1.24 * RATE)); writeWav(out, x, RATE); return { ok: true, backend: 'gemini-api', out }; };
+  assert.deepEqual((await record({ sb: board([LINES[0], LINES[2], LINES[3], list]), design, scratch: dir, env, speakFn: slowly })).warnings, [], 'a list is read slowly, and that is fine');
   const r = await one([LINES[0], LINES[2], LINES[3], slow]);
   assert.equal(r.warnings.length, 1); assert.match(r.warnings[0], /^"One price, one walk\." .*listen to .*\.wav/);
 });

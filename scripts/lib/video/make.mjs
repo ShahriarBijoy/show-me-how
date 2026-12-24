@@ -70,10 +70,10 @@ export function missingLetters({ sb, design, cwd, env = process.env }) {
 }
 
 // A clip far off the pace of the others has words missing, or words that are not its own. Nobody reads
-// along while a video is made, so it is named.
+// along while a video is made, so it is named. (A list, one word at a time, takes twice as long as usual.)
 function oddOnes(lines, voice) {
   const said = [...new Map(lines.filter((l) => voice[l.key] && hasWords(l.text)).map((l) => [l.text, { ...voice[l.key], text: l.text, usual: estimateSeconds(l.text) }])).values()];
-  const pace = said.map((l) => l.seconds / l.usual).sort((a, b) => a - b)[said.length >> 1], off = ({ seconds, usual }) => Math.abs(seconds - usual * pace) > 1.5 && (seconds > usual * pace * 1.9 || seconds < usual * pace * 0.5);
+  const pace = said.map((l) => l.seconds / l.usual).sort((a, b) => a - b)[said.length >> 1], off = ({ seconds, usual }) => Math.abs(seconds - usual * pace) > 1.5 && (seconds > usual * pace * 2.5 || seconds < usual * pace * 0.4);
   return said.length < 3 ? [] : said.filter(off).map((l) => `"${l.text}" takes ${l.seconds.toFixed(1)} s, but at the pace of the other lines it should take ${(l.usual * pace).toFixed(1)} s: listen to ${l.file}, and delete it to have it read again`);
 }
 
