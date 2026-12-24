@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/ShahriarBijoy/show-me-how/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* /show-me-how:video turns a PR or a topic into a narrated cartoon ([#11](https://github.com/ShahriarBijoy/show-me-how/issues/11)) ([0250a08](https://github.com/ShahriarBijoy/show-me-how/commit/0250a08785ddd9c4ce80a6dbe6c32235e857c930))
+* storybooks are drawn in code, no image model needed ([#12](https://github.com/ShahriarBijoy/show-me-how/issues/12)) ([9ad1df0](https://github.com/ShahriarBijoy/show-me-how/commit/9ad1df0a73e26aa70117c744c488a14499c74a52))
+
 ## [0.6.0](https://github.com/ShahriarBijoy/show-me-how/compare/v0.5.1...v0.6.0) (2026-08-28)
 
 
