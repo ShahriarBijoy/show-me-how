@@ -1,0 +1,225 @@
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import sharp from 'sharp';
+import { drawRig, NEUTRAL, parseRig } from './rig.mjs';
+import { MOODS, STAGE } from './acts.mjs';
+import { makePen } from './draw.mjs';
+import { makeText, DEFAULT_FONT_FILE } from './text.mjs';
+import { lintStoryboard } from './storyboard.mjs';
+import { compileTimeline, spokenLines, toSrt } from './timeline.mjs';
+import { pages } from './page.mjs';
+import { contactSheet, encode, findFfmpeg, still } from './render.mjs';
+import { alignWords } from './audio/align.mjs';
+import { planTakes, speakTake } from './audio/takes.mjs';
+import { detectTts, estimateSeconds, plainText, speak } from './audio/tts.mjs';
+import { resolveTone, resolveVoice } from './audio/voices.mjs';
+import { readWav, writeWav, RATE } from './audio/wav.mjs';
+
+export const FPS = 30;
+const VOICE_LANES = 3; // parallel TTS calls: enough to be quick, few enough for a free-tier key
+
+// `"sets": { "kitchen": { "props": {...} } }` + `"set": "kitchen"` in a scene: the same place twice without
+// writing it twice. What the scene says itself wins; `null` takes something away.
+export function withSets(sb) {
+  if (!sb?.sets || !Array.isArray(sb.scenes)) return sb;
+  const merge = (a = {}, b = {}) => Object.fromEntries(Object.entries({ ...a, ...b }).filter(([, v]) => v !== null).map(([k, v]) => [k, a[k] && b[k] ? { ...a[k], ...b[k] } : v]));
+  return { ...sb, scenes: sb.scenes.map((sc) => { const set = sb.sets[sc?.set]; return set ? { ...set, ...sc, set: undefined, props: merge(set.props, sc.props), actors: merge(set.actors, sc.actors) } : sc; }) };
+}
+
+export function readStoryboard(file) {
+  let sb;
+  try { sb = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
+  sb = withSets(sb);
+  const { errors, warnings } = lintStoryboard(sb);
+  return { sb, errors, warnings };
+}
+
+const pickTts = (design, env) => detectTts({ pinned: design.video.tts, model: design.video.ttsModel, env });
+
+// Voice, style and music for this video: the storyboard wins, then show-me-how.md, then the tone.
+export function casting(sb, design, tts) {
+  const tone = resolveTone(sb.tone || design.video.tone || undefined);
+  return { tone, voice: resolveVoice(sb.voice || design.video.voice || '', tone, { backend: tts.name, model: tts.model }), style: sb.style ?? tone.style, music: sb.music ?? (design.video.music === 'off' ? 'none' : tone.music) };
+}
+
+// What to call the voice that was really heard: only Google's backends have named voices.
+export const voiceName = (r) => (['gemini-api', 'openrouter'].includes(r.tts.name) ? r.cast.voice : r.tts.name === 'silent' ? 'none (text and music)' : 'the voice built into this computer');
+
+// Records every spoken line into one file per line, named by its content: editing one joke
+// re-records one line. Returns { voice: { key: { seconds, words, file } }, ... }.
+export async function record({ sb, design, scratch, env = process.env, speakFn = speak }) {
+  const tts = pickTts(design, env), cast = casting(sb, design, tts), dir = join(scratch, 'voice');
+  mkdirSync(dir, { recursive: true });
+  const lines = spokenLines(sb), voice = {}, failed = [], warnings = [];
+  const fileFor = (text) => join(dir, `${createHash('sha256').update(JSON.stringify([tts.name, tts.model, cast.voice, cast.style, text])).digest('hex').slice(0, 12)}.wav`);
+  // One entry per different text: a line said twice is recorded once.
+  const missing = [...new Set(lines.map((l) => l.text))].map((text) => ({ text, out: fileFor(text) })).filter(({ out }) => !existsSync(out) || statSync(out).size < 1000);
+  // Google counts requests (ten a day on the free tier), so it reads the script in as few takes as
+  // possible. The computer's own voice has no such limit and is more exact line by line.
+  const takes = ['gemini-api', 'openrouter'].includes(tts.name) ? planTakes(missing) : missing.map((l) => [l]);
+  const wrong = new Map();
+  let usd = 0, fresh = 0, requests = 0, next = 0;
+  const work = async () => {
+    while (next < takes.length) {
+      const take = takes[next++];
+      const r = await speakTake({ lines: take, speakFn, backend: tts.name, voice: cast.voice, style: cast.style, model: tts.model, env });
+      requests += r.requests;
+      r.results.forEach((x, i) => { if (x.ok) fresh++; else wrong.set(take[i].text, x.stderr); usd += x.estimatedUsd ?? 0; if (x.warning) warnings.push(`"${take[i].text}": ${x.warning}`); });
+    }
+  };
+  await Promise.all(Array.from({ length: VOICE_LANES }, work));
+  for (const { key, text } of lines) {
+    if (wrong.has(text)) { failed.push({ key, text, stderr: wrong.get(text) }); continue; }
+    const file = fileFor(text), { samples, sampleRate } = readWav(file);
+    voice[key] = { file, seconds: samples.length / sampleRate, words: alignWords(text, samples, sampleRate) };
+  }
+  return { tts, cast, voice, failed, warnings, recorded: fresh, requests, lines: lines.length, usd };
+}
+
+// The recordings that already exist for this exact storyboard; makes no new ones.
+export const recorded = ({ sb, design, scratch, env = process.env }) => record({ sb, design, scratch, env, speakFn: async () => ({ ok: false, stderr: 'not recorded' }) }).then((r) => r.voice);
+
+// Lines that are not recorded yet get a reading-time guess, so a preview works before any audio.
+function withGuesses(sb, voice) {
+  const all = { ...voice };
+  for (const { key, text } of spokenLines(sb)) if (!all[key]) { const seconds = estimateSeconds(text); all[key] = { seconds, words: alignWords(text, new Float32Array(Math.round(seconds * 8000)), 8000), guessed: true }; }
+  return all;
+}
+
+// Clears the white paper around a drawing, working inwards from the edges, so the picture sits on the
+// stage like something drawn there. White *inside* its outline stays: that is the object itself.
+function clearPaper(data, width, height) {
+  const low = (i) => Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), seen = new Uint8Array(width * height), todo = [];
+  const visit = (x, y) => { const i = y * width + x; if (x >= 0 && y >= 0 && x < width && y < height && !seen[i] && low(i) > 225) { seen[i] = 1; todo.push(i); } };
+  for (let x = 0; x < width; x++) { visit(x, 0); visit(x, height - 1); }
+  for (let y = 0; y < height; y++) { visit(0, y); visit(width - 1, y); }
+  while (todo.length) { const i = todo.pop(), x = i % width, y = (i - x) / width; data[i * 4 + 3] = 0; visit(x + 1, y); visit(x - 1, y); visit(x, y + 1); visit(x, y - 1); }
+}
+
+// Shrunk once here instead of on every frame.
+async function loadImages(sb, base) {
+  const images = new Map();
+  for (const sc of sb.scenes) for (const [id, p] of Object.entries(sc.props ?? {})) {
+    if (p.is !== 'image' || images.has(p.src)) continue;
+    const file = resolve(base, p.src); if (!existsSync(file)) throw new Error(`props.${id}: image "${p.src}" not found (looked in ${base})`);
+    const { data, info } = await sharp(file).resize({ width: 900, height: 700, fit: 'inside', withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    clearPaper(data, info.width, info.height);
+    const png = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).trim().png().toBuffer({ resolveWithObject: true });
+    images.set(p.src, { href: `data:image/png;base64,${png.data.toString('base64')}`, w: png.info.width, h: png.info.height });
+  }
+  return images;
+}
+
+export async function stageFor({ sb, design, cwd, base, env = process.env }) {
+  const cast = sb.cast && Object.keys(sb.cast).length ? sb.cast : { mascot: 'mascot' };
+  const rigs = Object.fromEntries(Object.entries(cast).map(([id, r]) => [id, parseRig(r === 'mascot' ? design.video.rig : r)]));
+  const lead = Object.keys(cast).find((k) => cast[k] === 'mascot') ?? Object.keys(cast)[0];
+  const font = design.font.labels, fontFile = /\.(ttf|otf)$/i.test(font) ? resolve(cwd, font) : DEFAULT_FONT_FILE;
+  return { rigs, lead, text: makeText(fontFile), colors: { ink: '#111111', paper: '#ffffff', ...design.colors }, defaults: { mood: sb.mood }, fps: FPS, captions: pickTts(design, env).name === 'silent' || (sb.captions ?? design.video.captions !== 'off'), // with nobody talking, the words have to be somewhere
+    images: await loadImages(sb, base) };
+}
+
+// Moments worth looking at: the middle of every beat, plus just after each big act lands.
+export function keyMoments(tl, max = 24) {
+  const ts = [];
+  for (const s of tl.scenes) {
+    if (s.kind !== 'stage') { ts.push(s.t0 + (s.t1 - s.t0) * 0.6); continue; }
+    for (const l of s.lines) ts.push(l.t0 + (l.t1 - l.t0) * 0.75);
+    for (const b of s.beats) if (b.silent) ts.push(...(b.t1 - b.t0 > 2.5 ? [0.4, 0.95] : [0.8]).map((p) => b.t0 + (b.t1 - b.t0) * p));
+    for (const c of s.clips) if (['fall', 'topple', 'explode', 'faint', 'trip', 'throw', 'toss', 'panic', 'push', 'use', 'word', 'stare', 'zoom', 'celebrate', 'melt'].includes(c.act)) ts.push(s.t0 + c.t0 + c.T * 0.7);
+  }
+  const sorted = ts.sort((a, b) => a - b).filter((t, i, a) => !i || t - a[i - 1] > 0.35);
+  while (sorted.length > max) { let k = 1; for (let i = 1; i < sorted.length - 1; i++) if (sorted[i + 1] - sorted[i - 1] < sorted[k + 1] - sorted[k - 1]) k = i; sorted.splice(k, 1); }
+  return sorted;
+}
+
+// What a person would circle on the contact sheet: things half outside the picture, and things
+// standing inside each other. Said in words, because an author who cannot see the sheet well still
+// has to fix it. Whatever is moving, falling, carried or deliberately behind is left alone.
+export function layoutNotes() {
+  const notes = new Map();
+  const inspect = (world, sc, t) => {
+    const things = [
+      ...[...world.actors.values()].filter((a) => !a.hidden && !a.flat && !a.melted && !a.down && Math.abs(a.vx) < 40).map((a) => ({ id: a.id, actor: a })),
+      ...[...world.props.values()].filter((o) => !['custom', 'text', 'image'].includes(o.is) && !o.hidden && !o.heldBy && !o.flight && o.alpha > 0.5 && o.reveal > 0.9 && o.z >= 0).map((o) => ({ id: o.id, prop: o })),
+    ].map((q) => ({ ...q, ...world.where(q.id) }));
+    const note = (key, text) => { if (!notes.has(sc.index + key)) notes.set(sc.index + key, `scenes[${sc.index}] at ${t.toFixed(1)}s: ${text}`); };
+    for (const q of things) {
+      const out = Math.max(40 - (q.x - q.w / 2), q.x + q.w / 2 - (STAGE.W - 40)) / q.w;
+      if (out > 0.15) note(q.id, `${q.id} is ${Math.round(Math.min(1, out) * 100)}% outside the panel (x ${(q.x / STAGE.W).toFixed(2)}, ${(q.w / STAGE.W).toFixed(2)} wide)`);
+    }
+    things.forEach((a, i) => things.slice(i + 1).forEach((b) => {
+      if (a.prop?.on || b.prop?.on || a.y > b.y + b.h * 0.7 || b.y > a.y + a.h * 0.7) return;
+      const over = (Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2)) / Math.min(a.w, b.w);
+      if (over > 0.4) note(`${a.id}+${b.id}`, `${a.id} and ${b.id} stand in the same place (${a.id} x ${(a.x / STAGE.W).toFixed(2)}, ${b.id} x ${(b.x / STAGE.W).toFixed(2)})`);
+    }));
+  };
+  return { inspect, list: () => [...notes.values()].slice(0, 12) };
+}
+
+// A video twice as long as asked for is the usual result of writing by feel, so it is said in words.
+export function lengthNote(sb, seconds) {
+  if (!(sb.length > 0) || (seconds < sb.length * 1.25 && seconds > sb.length * 0.6)) return [];
+  const words = spokenLines(sb).reduce((n, l) => n + plainText(l.text).split(' ').length, 0);
+  return [`runs ${Math.round(seconds)} s with ${words} spoken words, but "length" is ${sb.length} s: ${seconds > sb.length ? `cut to about ${Math.max(10, Math.round(words * sb.length / seconds))} words and drop acts nobody will miss` : 'there is room for another beat'}`];
+}
+
+export async function shotsAt({ timeline, stage, times, inspect }) {
+  const only = new Map(times.map((t) => [Math.min(Math.ceil(timeline.seconds * FPS) - 1, Math.round(t * FPS)), t]));
+  const shots = []; let i = 0;
+  for (const svg of pages(timeline, { ...stage, only, inspect })) { if (svg) shots.push({ t: only.get(i), svg }); i++; }
+  return shots;
+}
+
+export async function preview({ sb, design, cwd, base, voice = {}, out, at, single }) {
+  const timeline = compileTimeline(sb, withGuesses(sb, voice)), stage = await stageFor({ sb, design, cwd, base });
+  const times = at?.length ? at : keyMoments(timeline);
+  const layout = layoutNotes(), shots = await shotsAt({ timeline, stage, times, inspect: layout.inspect });
+  mkdirSync(dirname(resolve(out)), { recursive: true });
+  if (single || shots.length === 1) await still(shots[0].svg, out, 1280); else await contactSheet(shots.map((s) => s.svg), out);
+  return { out, seconds: Number(timeline.seconds.toFixed(1)), times: shots.map((s) => Number(s.t.toFixed(2))), notes: [...lengthNote(sb, timeline.seconds), ...timeline.notes, ...layout.list()] };
+}
+
+export async function render({ sb, design, cwd, base, voice, music, out, scratch, width = 1920, seed = 1, onProgress, env = process.env }) {
+  const ff = findFfmpeg({ env }); if (!ff.ok) throw new Error(ff.note);
+  const timeline = compileTimeline(sb, withGuesses(sb, voice)), stage = await stageFor({ sb, design, cwd, base, env });
+  const total = Math.ceil(timeline.seconds * FPS);
+
+  // Pass 1: run the performance without drawing it, to learn when every footstep and crash happens.
+  const cues = []; for (const _ of pages(timeline, { ...stage, draw: false, cues })) { /* sound cues only */ }
+  const { mixdown } = await import('./audio/mix.mjs');
+  const mix = mixdown({
+    seconds: total / FPS, sfx: cues.sort((a, b) => a.t - b.t).filter((c) => c.t >= 0 && c.t < timeline.seconds), stops: timeline.hushes, music: { mood: music, seed, alone: pickTts(design, env).name === 'silent' },
+    narration: timeline.lines.filter((l) => voice[l.key]?.file).map((l) => ({ t: l.t0, ...readWav(voice[l.key].file) })),
+  });
+  mkdirSync(scratch, { recursive: true }); mkdirSync(dirname(resolve(out)), { recursive: true });
+  const wav = join(scratch, 'mix.wav'); writeWav(wav, mix.samples, RATE);
+
+  // Pass 2: the same performance again, drawn.
+  // into a scratch file first: a render that fails half way must not eat the last good video
+  const part = join(scratch, 'movie.mp4');
+  await encode({ frames: pages(timeline, stage), total, out: part, audio: wav, fps: FPS, width, ffmpeg: ff.bin, onProgress });
+  copyFileSync(part, resolve(out)); rmSync(part);
+  const srt = join(dirname(resolve(out)), `${basename(out, extname(out))}.srt`);
+  if (timeline.captions.length) writeFileSync(srt, toSrt(timeline.captions));
+  return { out, srt: timeline.captions.length ? srt : null, seconds: Number(timeline.seconds.toFixed(2)), frames: total, bytes: statSync(out).size, sounds: cues.length, peakDb: mix.peakDb, rmsDb: mix.rmsDb, notes: [...lengthNote(sb, timeline.seconds), ...timeline.notes] };
+}
+
+// Every expression and a few poses of the repo's own mascot, to check a `rig:` line by eye.
+export async function mascotSheet({ design, out }) {
+  const rig = parseRig(design.video.rig), text = makeText(), cols = 6, W = 320, H = 440;
+  const poses = [['neutral', {}], ['deadpan', {}, 'deadpan'], ['angry', {}, 'angry'], ['worried', {}, 'worried'], ['happy', {}, 'happy'], ['dizzy', {}, 'dizzy'],
+    ['looks', { face: 0.8, lookX: 1 }], ['reaches', { rot: 22, face: 0.9, aL: 1, aLx: 180, aLy: -150, aR: 1, aRx: 185, aRy: -90 }], ['shrugs', { aL: 1, aLx: -160, aLy: -150, aR: 1, aRx: 160, aRy: -150, lid: 0.5 }], ['carries', { aL: 1, aLx: -100, aLy: -238, aR: 1, aRx: 100, aRy: -238 }], ['squashed', { sy: 0.4 }], ['melted', { melt: 0.9, lid: 0.5 }]];
+  let s = '';
+  poses.forEach(([name, pose, mood], i) => {
+    const { shape = 'dot', ...m } = MOODS[mood] ?? {}, x = (i % cols) * W + W / 2, y = Math.floor(i / cols) * H + 370;
+    s += `<g transform="translate(${x} ${y})"><line x1="-130" x2="130" y1="3" y2="3" stroke="#cccccc" stroke-width="3"/><g transform="scale(0.86)">${drawRig(rig, { ...NEUTRAL, ...m, ...pose }, { pen: makePen({ seed: i + 1 }), eyeShape: shape })}</g></g>${text.draw(name, { x, y: y + 40, size: 34, fill: '#777777' })}`;
+  });
+  const w = cols * W, h = Math.ceil(poses.length / cols) * H;
+  mkdirSync(dirname(resolve(out)), { recursive: true });
+  await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#ffffff"/>${s}</svg>`)).png().toFile(out);
+  return { out, rig };
+}
+
+export { plainText, pickTts };

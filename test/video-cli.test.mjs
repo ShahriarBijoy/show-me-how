@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import sharp from 'sharp';
+
+const CLI = fileURLToPath(new URL('../scripts/video.mjs', import.meta.url));
+const run = async (...args) => { const { stdout } = await promisify(execFile)(process.execPath, [CLI, ...args]); const lines = stdout.trim().split('\n'); assert.equal(lines.length, 1, 'one JSON line on stdout'); return JSON.parse(lines[0]); };
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+
+// `tts: silent` keeps this offline and voiceless: same timeline, captions only.
+function repo(sb) {
+  const dir = mkdtempSync(join(tmpdir(), 'smh-video-'));
+  writeFileSync(join(dir, 'show-me-how.md'), '## Video\ntts: silent\ntone: plain\n');
+  const file = join(dir, 'x.storyboard.json'); writeFileSync(file, JSON.stringify(sb));
+  return { dir, file, at: ['--storyboard', file, '--scratch', join(dir, 'scratch'), '--cwd', dir] };
+}
+const SHORT = { title: 'Short', titleCard: false, cast: { mascot: 'mascot' }, scenes: [{ actors: { mascot: { x: 0.3 } }, props: { box: { is: 'box', x: 0.7, label: 'work' } }, beats: [{ say: 'Flow kicks the box.', do: [{ who: 'mascot', act: 'kick', what: 'box', to: 0.9, at: 'kicks' }] }] }] };
+
+test('lint, voice and preview speak one JSON line each, and a bad storyboard never throws', async () => {
+  const good = repo(SHORT), bad = repo({ ...SHORT, scenes: [{ beats: [{ say: 'x', do: [{ who: 'nobody', act: 'walk' }] }] }] });
+  const [lint, wrong, voice, missing] = await Promise.all([run('lint', ...good.at), run('lint', ...bad.at), run('voice', ...good.at), run('render', '--storyboard', good.file)]);
+  assert.equal(lint.ok, true); assert.equal(wrong.ok, false); assert.match(wrong.errors.join(), /"nobody" is not on stage/);
+  assert.deepEqual([voice.ok, voice.backend, voice.voice, voice.lines, voice.recorded, voice.estimatedUsd], [true, 'silent', 'none (text and music)', 1, 1, 0]);
+  assert.equal(missing.ok, false); assert.match(missing.stderr, /--scratch/);
+  const sheet = join(good.dir, 'sheet.png'), p = await run('preview', ...good.at, '--out', sheet);
+  assert.equal(p.ok, true); assert.ok((await sharp(sheet).metadata()).width > 500);
+});
+
+test('render writes a video with picture and sound, subtitles, and records only what changed', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
+  const { dir, file, at } = repo(SHORT), out = join(dir, 'x.mp4');
+  const r = await run('render', ...at, '--out', out, '--draft');
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.ok(existsSync(out)); assert.ok(r.sounds > 0);
+  const probe = spawnSync('ffmpeg', ['-hide_banner', '-i', out, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+  assert.match(probe, /Video: h264.*960x540.*30 fps/); assert.match(probe, /Audio: aac/);
+  assert.ok(Number(/max_volume: (-?[\d.]+) dB/.exec(probe)[1]) > -30, 'not silent: music and effects are there');
+  const [, m, s] = /Duration: \d+:(\d+):([\d.]+)/.exec(probe); assert.ok(Math.abs(Number(m) * 60 + Number(s) - r.seconds) < 0.15);
+  assert.match(readFileSync(join(dir, 'x.srt'), 'utf8'), /Flow kicks the box\./);
+  const sb = structuredClone(SHORT); sb.scenes[0].beats.push({ say: 'It was full.' }); writeFileSync(file, JSON.stringify(sb));
+  assert.equal((await run('voice', ...at)).recorded, 1, 'the first line is reused');
+  assert.equal(readdirSync(join(dir, 'scratch', 'voice')).length, 2);
+});

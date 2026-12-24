@@ -12,6 +12,7 @@ export const DEFAULTS = Object.freeze({
   colors: { flow: '#F28C28', warn: '#D93025', note: '#1A73E8' },
   tone: 'deadpan, absurd, clean',
   output: { docs: 'docs/show-me-how/', backend: 'auto', codexModel: '', codexReasoning: 'low', imageFormat: 'webp', imageQuality: 80, imageModel: '', imageApiQuality: 'medium' },
+  video: { tone: '', voice: '', tts: 'auto', ttsModel: '', rig: '', captions: 'on', music: 'on' },
 });
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -79,6 +80,14 @@ export function parseDesign(text) {
           if (!IMAGE_API_QUALITIES.includes(q)) throw new Error(`show-me-how.md: image_api_quality must be ${IMAGE_API_QUALITIES.join(' | ')}, got "${v}"`);
           d.output.imageApiQuality = q;
         } else if (key in d.output) d.output[key] = v;
+      } else if (section === 'video') {
+        const key = k === 'tts_model' ? 'ttsModel' : k;
+        if (key === 'captions' || key === 'music') {
+          const f = v.toLowerCase();
+          if (!['on', 'off'].includes(f)) throw new Error(`show-me-how.md: ${k} must be on | off, got "${v}"`);
+          d.video[key] = f;
+        } else if (key === 'tone' || key === 'tts') d.video[key] = v.toLowerCase() || DEFAULTS.video[key];
+        else if (key in d.video) d.video[key] = v;
       }
       continue;
     }

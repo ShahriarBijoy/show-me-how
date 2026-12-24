@@ -17,5 +17,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg # the cartoon render test skips itself without it
       - run: npm ci
       - run: npm test
