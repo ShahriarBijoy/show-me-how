@@ -115,6 +115,11 @@ export function bodyPoint(rig, pose, x, y) {
   return [(pose.dx + px * Math.cos(a) - py * Math.sin(a)) * rig.size, (pose.dy + hipY + px * Math.sin(a) + py * Math.cos(a)) * rig.size];
 }
 
+const toSegment = (x, y, [ax, ay], [bx, by]) => {
+  const dx = bx - ax, dy = by - ay, q = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1));
+  return Math.hypot(x - ax - q * dx, y - ay - q * dy);
+};
+
 // opts: { boil, seed, eyeShape: dot|x|spiral|line|happy|star, t }
 export function drawRig(rig, pose, { boil = 0, seed = 7, eyeShape = 'dot', t = 0, pen, front = 'all' } = {}) {
   const body = BODIES[rig.body];
@@ -181,10 +186,12 @@ export function drawRig(rig, pose, { boil = 0, seed = 7, eyeShape = 'dot', t = 0
   const r0 = (rig.eyes === 1 ? 32 : 9.6) * pose.eye;
   const eyesAt = rig.eyes === 1 ? [[fx, 0]] : [[fx - gap, -1], [fx + gap, 1]];
   const lid = clamp(pose.lid);
+  const eyeSpots = [];
   for (const [ex, side] of eyesAt) {
     const [cx, cy] = P(ex * (1 + melt * 0.7), ey * (1 - melt * 0.8));
     // the far eye is a touch smaller when the head is turned: cheap depth
     const r = r0 * (side && Math.sign(pose.face) === side ? 1 - 0.14 * Math.abs(pose.face) : 1);
+    eyeSpots.push([cx, cy, r + 4]);
     const mark = (d, w = 4.6) => `<path d="${d}" fill="none" stroke="${eyeFill}" stroke-width="${w}" stroke-linecap="round"/>`;
     if (eyeShape === 'x') { const k = r * 1.05; mid += mark(`M${fmt(cx - k)} ${fmt(cy - k)}L${fmt(cx + k)} ${fmt(cy + k)}M${fmt(cx + k)} ${fmt(cy - k)}L${fmt(cx - k)} ${fmt(cy + k)}`, 5.2); continue; }
     if (eyeShape === 'spiral') {
@@ -230,7 +237,12 @@ export function drawRig(rig, pose, { boil = 0, seed = 7, eyeShape = 'dot', t = 0
         + `<path d="${smoothPath(line)}" fill="none" stroke="${rig.color}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${fmt(hx)}" cy="${fmt(hy)}" r="25" fill="${rig.color}"/>`;
       continue;
     }
-    over += stick([shoulder, elbow, [hx, hy]]);
+    // The arm starts inside the body, where only its passing over an eye would show: the eye wins.
+    const crossed = eyeSpots.filter(([cx, cy, r]) => Math.min(toSegment(cx, cy, shoulder, elbow), toSegment(cx, cy, elbow, [hx, hy])) < r + 6);
+    if (crossed.length) {
+      const id = `arm${seed}${s < 0 ? 'l' : 'r'}`;
+      over += `<clipPath id="${id}"><path clip-rule="evenodd" d="M-4000 -4000H4000V4000H-4000Z${crossed.map(([cx, cy, r]) => `M${fmt(cx - r)} ${fmt(cy)}a${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(2 * r)} 0a${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(-2 * r)} 0Z`).join('')}"/></clipPath><g clip-path="url(#${id})">${stick([shoulder, elbow, [hx, hy]])}</g>`;
+    } else over += stick([shoulder, elbow, [hx, hy]]);
     const q = Math.atan2(hy - elbow[1], hx - elbow[0]);
     const spread = rig.arms === 'claws' ? [-0.75, 0.75] : [-0.55, 0.05, 0.6];
     const fl = rig.arms === 'claws' ? 22 : 13;

@@ -135,7 +135,7 @@ export class World {
   // Where something is: x in px, y = height of its bottom above the ground, w/h its size.
   where(ref) {
     const a = this.actors.get(ref);
-    if (a) return { x: a.x + a.cur.dx, y: Math.max(0, -a.cur.dy), w: 206 * a.rig.size, h: rigHeight(a.rig) * (a.flat ? 0.35 : a.melted ? 0.3 : a.down ? 0.6 : 1), actor: a };
+    if (a) return { x: a.x + a.cur.dx, y: Math.max(0, -a.cur.dy), w: 206 * a.rig.size * (a.flat ? 2.9 : a.melted ? 2.6 : 1), h: rigHeight(a.rig) * (a.flat ? 0.35 : a.melted ? 0.3 : a.down ? 0.6 : 1), actor: a };
     const o = this.props.get(ref);
     return o ? { x: o.x, y: o.y, w: o.w, h: o.h, prop: o } : null;
   }

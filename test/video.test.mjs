@@ -392,3 +392,14 @@ test('a render that goes wrong ends at once and says why', { timeout: 20_000, sk
   await assert.rejects(encode({ frames: [svg, 'not a picture'], total: 2, out: join(dir, 'a.mp4'), fps: 30, width: 320 }));
   await assert.rejects(encode({ frames: Array(40).fill(svg), total: 40, out: join(dir, 'no', 'such', 'folder', 'a.mp4'), fps: 30, width: 320 }), /ffmpeg failed.*No such file/s);
 });
+
+test('an arm that starts behind the face never crosses an eye, and a facepalm still covers it', async () => {
+  const eyeInk = async (pose) => { // share of dark pixels right where the far eye is
+    const flow = parseRig(''), draw = (p) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-300 -400 600 450" width="600" height="450"><rect x="-300" y="-400" width="600" height="450" fill="#fff"/>${drawRig(flow, { ...NEUTRAL, ...p })}</svg>`)).greyscale().raw().toBuffer();
+    const [bare, armed] = await Promise.all([draw({ ...pose, aL: 0, aR: 0 }), draw(pose)]);
+    let eye = 0, lost = 0; for (let i = 0; i < bare.length; i++) { const x = i % 600, y = Math.floor(i / 600); if (bare[i] > 200 && Math.abs(x - 300) < 80 && y > 130 && y < 260) { eye++; if (armed[i] < 100) lost++; } }
+    assert.ok(eye > 100, 'found the eyes'); return lost / eye;
+  };
+  for (const y of [-60, -120, -180, -240]) assert.equal(await eyeInk({ face: 0.9, rot: 14, aL: 1, aLx: 190, aLy: y, aR: 1, aRx: 190, aRy: y + 30 }), 0, `reaching across at ${y}`);
+  assert.ok(await eyeInk({ aL: 1, aLx: -36, aLy: -150, aR: 1, aRx: 36, aRy: -150 }) > 0.3, 'hands on the face are drawn over it');
+});
