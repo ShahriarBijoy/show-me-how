@@ -1,0 +1,144 @@
+{
+  "title": "The cache that lied",
+  "subtitle": "a tragedy in one request",
+  "tone": "sarcastic",
+  "remember": "a cache never knows it's wrong",
+  "outro": { "say": "Remember. A cache never knows it's wrong. Give it a bedtime." },
+  "cast": { "mascot": "mascot" },
+  "scenes": [
+    {
+      "id": "job", "place": "MONDAY, 09:04",
+      "actors": { "mascot": { "x": 0.1, "hidden": true } },
+      "props": {
+        "desk": { "is": "desk", "x": 0.2, "label": "website" },
+        "db": { "is": "database", "x": 0.87, "label": "prices" },
+        "note": { "is": "sticky", "x": 0.72, "label": "$900", "hidden": true, "scale": 1.2 }
+      },
+      "beats": [
+        { "say": "This is Flow. Flow fetches prices from the database.", "do": [
+          { "who": "mascot", "act": "enter", "from": "left", "to": 0.5 },
+          { "who": "db", "act": "bounce", "at": "database" },
+          { "who": "note", "act": "appear", "at": "after db" }
+        ] },
+        { "say": "One price, one walk.", "do": [
+          { "who": "mascot", "act": "carry", "what": "note", "to": 0.42 },
+          { "who": "mascot", "act": "drop", "on": "desk" }
+        ], "pause": 0.1 }
+      ]
+    },
+    {
+      "id": "again", "transition": "cut", "place": "MONDAY, 09:05",
+      "actors": { "mascot": { "x": 0.68, "mood": "tired" } },
+      "props": {
+        "pile": { "is": "stack", "x": 0.14, "height": 0.1 },
+        "db": { "is": "database", "x": 0.87, "label": "prices" }
+      },
+      "beats": [
+        { "say": "Four hundred times. Per minute.", "do": [
+          { "who": "mascot", "act": "run", "to": 0.32 },
+          { "who": "pile", "act": "set", "height": 1, "for": 2, "at": "hundred" },
+          { "who": "mascot", "act": "run", "to": 0.7 },
+          { "who": "mascot", "act": "run", "to": 0.36 },
+          { "who": "mascot", "act": "run", "to": 0.62 },
+          { "who": "mascot", "act": "faint", "to": "right" }
+        ], "pause": 0.7 }
+      ]
+    },
+    {
+      "id": "idea", "place": "MONDAY, 09:06", "tint": "flow",
+      "actors": { "mascot": { "x": 0.45, "mood": "deadpan" } },
+      "props": {
+        "jar": { "is": "cache", "x": 0.17, "label": "cache", "level": 0 },
+        "note": { "is": "sticky", "x": 0.64, "label": "$900", "scale": 1.2 },
+        "db": { "is": "database", "x": 0.87, "label": "prices" },
+        "bulb": { "is": "bulb", "x": 0.45, "y": 0.47, "hidden": true, "scale": 0.8 }
+      },
+      "beats": [
+        { "say": "So Flow had an idea. Keep a copy nearby.", "do": [
+          { "who": "bulb", "act": "appear", "at": "idea" },
+          { "who": "bulb", "act": "vanish", "at": "keep" },
+          { "who": "mascot", "act": "throw", "what": "note", "to": "jar", "at": "copy" },
+          { "who": "jar", "act": "set", "note": "$900", "at": "after mascot" }
+        ] },
+        { "say": "No more walking. Flow called this architecture.", "do": [
+          { "who": "mascot", "act": "mood", "is": "smug" },
+          { "who": "mascot", "act": "lean", "on": "jar", "for": 2.2, "at": "called" }
+        ], "pause": 0.5 }
+      ]
+    },
+    { "card": { "text": "Tuesday", "sub": "the price changes. nobody mentions it." } },
+    {
+      "id": "stale", "transition": "cut", "place": "TUESDAY",
+      "actors": { "mascot": { "x": 0.36, "mood": "smug" } },
+      "props": {
+        "jar": { "is": "cache", "x": 0.14, "label": "cache", "level": 0, "note": "$900" },
+        "phone": { "is": "phone", "x": 0.6, "label": "how much?", "hidden": true, "scale": 1.3 },
+        "note": { "is": "sticky", "on": "jar", "label": "$900", "hidden": true, "scale": 1.2 },
+        "db": { "is": "database", "x": 0.87, "label": "prices", "level": 0.2 }
+      },
+      "beats": [
+        { "say": "The database now says nine thousand.", "do": [
+          { "who": "db", "act": "set", "level": 1, "at": "database" },
+          { "act": "label", "text": "$9000", "on": "db", "side": "top", "color": "flow", "at": "nine" }
+        ] },
+        { "say": "A customer asks. Flow, naturally, asks the jar.", "do": [
+          { "who": "phone", "act": "appear", "at": "customer" },
+          { "who": "phone", "act": "set", "ringing": 1, "for": 0.2 },
+          { "who": "mascot", "act": "grab", "what": "note", "at": "jar" }
+        ] },
+        { "say": "Nine hundred. Said with total confidence.", "do": [
+          { "who": "mascot", "act": "throw", "what": "note", "to": "phone", "at": "hundred" },
+          { "who": "phone", "act": "set", "label": "$900", "ringing": 0, "at": "after mascot" },
+          { "who": "phone", "act": "set", "label": "SOLD", "at": "confidence" }
+        ], "pause": 0.4 }
+      ]
+    },
+    {
+      "id": "doom", "transition": "cut",
+      "actors": { "mascot": { "x": 0.52, "mood": "smug" } },
+      "props": {
+        "jar": { "is": "cache", "x": 0.3, "label": "cache", "level": 0, "note": "$900" },
+        "piano": { "is": "piano", "label": "-$8,100", "hidden": true, "scale": 1.1 }
+      },
+      "beats": [
+        { "say": "And that is how somebody bought, for the price of a stool, a piano.", "do": [
+          { "who": "mascot", "act": "lean", "on": "jar", "for": 5.2 },
+          { "who": "piano", "act": "fall", "on": "mascot", "at": "end" },
+          { "who": "jar", "act": "topple", "to": "left", "at": "after piano", "delay": -0.4 }
+        ], "hush": "after", "pause": 1.3 }
+      ]
+    },
+    {
+      "id": "fix", "tint": "note",
+      "actors": { "mascot": { "x": 0.27, "mood": "worried" } },
+      "props": {
+        "jar": { "is": "cache", "x": 0.14, "label": "cache", "level": 0, "note": "$900" },
+        "timer": { "is": "hourglass", "x": 0.57, "label": "60 s", "level": 1, "hidden": true },
+        "note": { "is": "sticky", "on": "jar", "label": "$900", "hidden": true, "scale": 1.2 },
+        "bin": { "is": "trash", "x": 0.41, "open": 0 },
+        "db": { "is": "database", "x": 0.87, "label": "prices", "level": 1 },
+        "fresh": { "is": "sticky", "x": 0.76, "label": "$9000", "hidden": true, "scale": 1.2 }
+      },
+      "beats": [
+        { "say": "The fix is an expiry time. After sixty seconds, the copy goes in the bin.", "do": [
+          { "who": "timer", "act": "appear", "how": "drop", "at": "expiry" },
+          { "who": "timer", "act": "set", "level": 0, "for": 1.2, "at": "sixty" },
+          { "who": "mascot", "act": "grab", "what": "note", "at": "copy" },
+          { "who": "jar", "act": "set", "note": "", "at": "copy", "delay": 0.27 },
+          { "who": "bin", "act": "set", "open": 1, "at": "copy" },
+          { "who": "mascot", "act": "throw", "what": "note", "to": "bin" },
+          { "who": "bin", "act": "set", "open": 0, "sound": "thud", "at": "after mascot" }
+        ] },
+        { "say": "And Flow goes for a walk. <long pause> Again.", "do": [
+          { "who": "fresh", "act": "appear" },
+          { "who": "mascot", "act": "grab", "what": "fresh" },
+          { "who": "mascot", "act": "carry", "what": "fresh", "to": 0.27 },
+          { "who": "mascot", "act": "throw", "what": "fresh", "to": "jar" },
+          { "who": "jar", "act": "set", "note": "$9000", "at": "after mascot" },
+          { "who": "timer", "act": "set", "level": 1, "for": 0.3, "at": "after mascot" },
+          { "who": "mascot", "act": "stare" }
+        ] }
+      ]
+    }
+  ]
+}

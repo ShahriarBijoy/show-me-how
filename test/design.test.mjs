@@ -105,3 +105,11 @@ test('image_model and image_api_quality parse from ## Output', () => {
 test('image_api_quality rejects values the APIs do not accept', () => {
   assert.throws(() => parseDesign('## Output\nimage_api_quality: ultra\n'), /image_api_quality must be low \| medium \| high, got "ultra"/);
 });
+
+test('a colour or a mascot line without its quotes, or in single ones, is not cut off as a comment', () => {
+  for (const q of ['', '"', "'"]) {
+    const d = parseDesign(`## Colors\nflow: ${q}#00aa11${q}   # green\n## Video\nrig: ${q}box #8A8F98 one-eye treads${q} # Bolt\n`);
+    assert.deepEqual([d.colors.flow, d.video.rig], ['#00AA11', 'box #8A8F98 one-eye treads'], `quote ${q}`);
+  }
+  assert.equal(parseDesign('## Font\nlabels: Caveat #facade-like letters\n').font.labels, 'Caveat');
+});

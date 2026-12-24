@@ -1,6 +1,6 @@
 {
   "name": "show-me-how",
-  "description": "Explain code, features and PRs with mascot-illustrated plain-language docs. Hand-drawn style, your brand, your font.",
+  "description": "Explain code, features and PRs with mascot-illustrated plain-language docs and short narrated cartoons. Hand-drawn style, your brand, your font.",
   "version": "0.6.0",
   "author": {
     "name": "Shahriar Bijoy"
@@ -13,6 +13,32 @@
     "documentation",
     "mascot",
     "explainer",
+    "video",
+    "animation",
     "codex"
-  ]
+  ],
+  "userConfig": {
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Gemini API key (optional, free)",
+      "description": "Gives /show-me-how:video a narrator. Get a free key at https://aistudio.google.com/apikey. Without one, cartoons have text and music.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/session-env.mjs"
+            ]
+          }
+        ]
+      }
+    ]
+  }
 }

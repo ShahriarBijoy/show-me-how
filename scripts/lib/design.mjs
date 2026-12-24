@@ -12,6 +12,7 @@ export const DEFAULTS = Object.freeze({
   colors: { flow: '#F28C28', warn: '#D93025', note: '#1A73E8' },
   tone: 'deadpan, absurd, clean',
   output: { docs: 'docs/show-me-how/', backend: 'auto', codexModel: '', codexReasoning: 'low', imageFormat: 'webp', imageQuality: 80, imageModel: '', imageApiQuality: 'medium' },
+  video: { tone: '', voice: '', tts: 'auto', ttsModel: '', rig: '', captions: 'on', music: 'on' },
 });
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -24,18 +25,18 @@ export const IMAGE_API_QUALITIES = ['low', 'medium', 'high'];
 
 function stripComment(line) {
   // remove "# ..." unless the # is inside quotes
-  let out = '', q = false;
-  for (const ch of line) {
-    if (ch === '"') q = !q;
-    if (ch === '#' && !q) break;
-    out += ch;
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') q = !q;
+    // a colour without its quotes is still a colour
+    if (line[i] === '#' && !q && !(i && /^#[0-9a-f]{6}(?![\w-])/i.test(line.slice(i)))) return line.slice(0, i).trimEnd();
   }
-  return out.trimEnd();
+  return line.trimEnd();
 }
 
 function unquote(v) {
   v = v.trim();
-  return v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1) : v;
+  return /^(["']).*\1$/.test(v) && v.length > 1 ? v.slice(1, -1) : v;
 }
 
 export function parseDesign(text) {
@@ -59,7 +60,11 @@ export function parseDesign(text) {
       if (section === 'mascot') {
         if (k === 'references') d.mascot.references = v ? v.split(',').map(s => s.trim()).filter(Boolean) : [];
         else if (k in d.mascot) d.mascot[k] = v;
-      } else if (section === 'font' && k === 'labels') d.font.labels = v;
+      } else if (section === 'font' && k === 'labels') {
+        // opening a network path tells that server who is asking, and this file may come with a pull request
+        if (/^[\\/]{2}/.test(v)) throw new Error(`show-me-how.md: the font must be on this computer, not on a network path ("${v}")`);
+        d.font.labels = v;
+      }
       else if (section === 'colors' && k in d.colors) {
         if (!HEX.test(v)) throw new Error(`show-me-how.md: color "${k}" must be a 6-digit hex like #F28C28, got "${v}"`);
         d.colors[k] = v.toUpperCase();
@@ -79,6 +84,14 @@ export function parseDesign(text) {
           if (!IMAGE_API_QUALITIES.includes(q)) throw new Error(`show-me-how.md: image_api_quality must be ${IMAGE_API_QUALITIES.join(' | ')}, got "${v}"`);
           d.output.imageApiQuality = q;
         } else if (key in d.output) d.output[key] = v;
+      } else if (section === 'video') {
+        const key = k === 'tts_model' ? 'ttsModel' : k;
+        if (key === 'captions' || key === 'music') {
+          const f = v.toLowerCase();
+          if (!['on', 'off'].includes(f)) throw new Error(`show-me-how.md: ${k} must be on | off, got "${v}"`);
+          d.video[key] = f;
+        } else if (key === 'tone' || key === 'tts') d.video[key] = v.toLowerCase() || DEFAULTS.video[key];
+        else if (key in d.video) d.video[key] = v;
       }
       continue;
     }

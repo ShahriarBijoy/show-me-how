@@ -15,9 +15,15 @@ export function referencePreamble(refCount) {
   return (refCount ? 'The attached image(s) are style references for the mascot character -- reference role, not edit targets. ' : '') + 'Landscape 16:9. ';
 }
 
+// What the service said, without the JSON around it. Google wraps the object in a list.
+function reason(bodyText) {
+  try { const body = JSON.parse(bodyText), { error } = Array.isArray(body) ? body[0] : body; return [error.message ?? error, error.metadata?.raw].filter(Boolean).join(': ').slice(0, 500); } catch { return String(bodyText).slice(-500); }
+}
+
 export function httpFailure(status, bodyText = '', keyVar = '') {
-  let msg = `HTTP ${status}: ${String(bodyText).slice(-500)}`;
-  if ((status === 401 || status === 403) && keyVar) msg += ` — check ${keyVar}`;
+  let msg = `HTTP ${status}: ${reason(bodyText)}`;
+  // Google answers a wrong key with 400
+  if ((status === 401 || status === 403 || /API_KEY_INVALID|api key not valid/i.test(bodyText)) && keyVar) msg += ` — check ${keyVar}`;
   if (status === 429) msg += ' — rate limited, retry later';
   return msg;
 }

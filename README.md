@@ -7,7 +7,10 @@
 [![Tests](https://img.shields.io/badge/tests-node%3Atest-informational.svg)](test)
 [![Image backends](https://img.shields.io/badge/backends-codex%20%7C%20gemini--api%20%7C%20openai--api%20%7C%20openrouter%20%7C%20manual-lightgrey.svg)](skills/illustrate/references/backends.md)
 
-A Claude Code plugin that explains code, features and PRs as short mascot comics instead of walls of text. This README is one.
+A Claude Code plugin that explains code, features and PRs as short mascot comics, or as narrated cartoons, instead of walls of text. This README is one.
+
+[![Flow looks for Codex everywhere, is told Codex is the room it is standing in, and faints](assets/readme/video/pr-9.webp)](assets/readme/video/pr-9-the-missing-codex.mp4)
+A real pull request of this repo, [#9](https://github.com/ShahriarBijoy/show-me-how/pull/9), explained by the plugin: 213 added lines in 92 seconds. [Watch it with sound](assets/readme/video/pr-9-the-missing-codex.mp4). It came from one command: `/show-me-how:video 9`.
 
 ![example](examples/hero.png)
 
@@ -25,14 +28,15 @@ A short storyboard instead: the teammate gets it in one glance, and it sticks.
 
 ## Install
 
-One plugin, three harnesses. The skills and scripts are shared; only the install line differs.
-
-**Claude Code**
+**Claude Code**: one line in a terminal.
 
 ```
-/plugin marketplace add ShahriarBijoy/show-me-how
-/plugin install show-me-how@show-me-how
+claude plugin install show-me-how --marketplace ShahriarBijoy/show-me-how
 ```
+
+Then open Claude Code in any repo and try `/show-me-how:video why a cache lies`.
+
+Already inside Claude Code? `/plugin install show-me-how --marketplace ShahriarBijoy/show-me-how` does the same. If your version does not know `--marketplace` (it needs 2.1.292), run `claude update`, or use the two older commands: `/plugin marketplace add ShahriarBijoy/show-me-how`, then `/plugin install show-me-how@show-me-how`.
 
 **Codex CLI** (>= 0.149)
 
@@ -62,9 +66,9 @@ Two Codex-specific notes: it asks once per run to approve writing under the docs
 npx skills add ShahriarBijoy/show-me-how
 ```
 
-This copies the `skills/` folder into the agent's skills directory; the scripts resolve their own location, so nothing else is needed.
+This copies the skills into the agent's own folder. The scripts they use are fetched into `~/.show-me-how/` on first run.
 
-Needs Node >=20.9; `sharp` installs itself on first run. From a clone: `git clone https://github.com/ShahriarBijoy/show-me-how.git && cd show-me-how && npm install && claude --plugin-dir .`
+Needs Node >=20.9 and nothing else: the npm packages come with the plugin, and the first cartoon fetches ffmpeg if you have none. From a clone: `git clone https://github.com/ShahriarBijoy/show-me-how.git && cd show-me-how && npm install && claude --plugin-dir .`
 
 ## Commands
 
@@ -74,6 +78,7 @@ Needs Node >=20.9; `sharp` installs itself on first run. From a clone: `git clon
 | `/show-me-how:explain <topic>` | Explains a feature or concept as a storybook, in chat and on disk. | `/show-me-how:explain label overlay` |
 | `/show-me-how:write-doc [path\|folder\|topic]` | Writes the storybook to `docs/show-me-how/<topic>/`. | `/show-me-how:write-doc scripts/` |
 | `/show-me-how:pr-review [pr\|url]` | Draws what a PR does. Never posts or commits. | `/show-me-how:pr-review 412` |
+| `/show-me-how:video [topic\|path\|pr] [tone]` | Makes a narrated cartoon of it, about a minute long. | `/show-me-how:video 412 sarcastic` |
 
 ## How it works
 
@@ -90,6 +95,27 @@ Needs Node >=20.9; `sharp` installs itself on first run. From a clone: `git clon
 4. Overlays labels and a caption in your brand font, then writes one markdown doc plus one self-contained HTML file.
 
 Output: `docs/show-me-how/<topic>/<topic>.md` with `01.webp`, `02.webp`… inline, plus `<topic>.html` with the panels embedded — one file you can send to anyone.
+
+## Cartoons
+
+[![Flow leans on the cache, pleased with itself, until the bill lands on it](assets/readme/video/preview.webp)](assets/readme/video/the-cache-that-lied.mp4)
+It does topics too: why a cache lies, [in 67 seconds, with sound](assets/readme/video/the-cache-that-lied.mp4), from the [example storyboard](skills/video/references/example.storyboard.json) that ships with the skill.
+
+`/show-me-how:video` turns a PR, a file or a topic into a cartoon: Flow acts it out and never says a word, a narrator explains it and is not impressed.
+
+You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `.srt`, and the `.storyboard.json` it was made from. Edit a line in the storyboard, run the command on that file, and only the changed lines are recorded again.
+
+**Pick the narrator** in the command, or answer the one question it asks: `sarcastic` (default), `documentary`, `noir`, `hype`, `corporate`, `bedtime`, or `plain` for no jokes. Add `short` or `long` to change the length.
+
+**Nothing is generated as an image.** Flow is a puppet drawn in code, with joints, springs and 46 things it can do (`push`, `faint`, `stare`). So is the furniture, and so are the music and the sound effects. That makes it the same mascot in every frame, it costs nothing, and a one-minute film renders in about a minute.
+
+| Needs | For |
+|---|---|
+| `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY` (there it also counts as a key for [storybook images](#backends), which Google does charge for: pin `backend:` if you do not want that). The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
+| no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
+
+Your own mascot is one line in `show-me-how.md`, under `## Video`: `rig: "box #8A8F98 one-eye treads claws antenna"`. `node <plugin dir>/scripts/video.mjs mascot --out sheet.png` shows it in twelve poses.
 
 ## Backends
 
