@@ -96,7 +96,7 @@ When it starts:
 
 A character has one body: acts that use it queue up. So do acts on the same prop: `carry` the box, then `{ "who": "box", "act": "shake" }` waits for the carrying to end. `look`, `mood`, `blink` and `say` can overlap anything. Characters walk over to a prop by themselves before `push`, `grab`, `carry`, `kick`, `use`, `lean` or `throw`, setting off early so that the act itself lands on its cue (with `"after x"` they set off after `x`), and glance at whatever moves near them; you only write `look` when the look is the joke.
 
-After `carry` or `grab` the mascot keeps holding the thing until `drop` or `throw`. `throw` and `drop` with `"to": "<prop id>"` put it *inside* that prop (a jar, a door, a bin); `drop` with `"on": "desk"` puts it on top. Thrown or tossed at a character, it bonks off and leaves them dizzy. Things with lettering do not tumble in the air, so a 6 never becomes a 9. After `faint`, `trip`, `melt`, or being hit by a `fall`, it stays down until `getup`.
+After `carry` or `grab` the mascot keeps holding the thing until `drop` or `throw`. It has hands for one thing: a second `grab` puts the first one down. What stands `on` a prop goes where that prop goes, and falls to the floor when it topples or is gone. `throw` and `drop` with `"to": "<prop id>"` put it *inside* that prop (a jar, a door, a bin); `drop` with `"on": "desk"` puts it on top. Thrown or tossed at a character, it bonks off and leaves them dizzy. Things with lettering do not tumble in the air, so a 6 never becomes a 9. After `faint`, `trip`, `melt`, or being hit by a `fall`, it stays down until `getup`.
 
 Marks (`label`, `arrow`, `cross`, `check`) stay until the scene ends or `clear`.
 

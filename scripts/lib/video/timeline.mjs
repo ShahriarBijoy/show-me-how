@@ -40,10 +40,17 @@ function approach(d, st, sc) {
 }
 
 function compileScene(sc, si, t0, voice, notes) {
-  const st = { x: {}, w: {}, held: {} };
+  const st = { x: {}, w: {}, held: {}, on: {} };
   for (const [id, a] of Object.entries(sc.actors ?? {})) st.x[id] = a.x ?? 0.3;
-  for (const [id, p] of Object.entries(sc.props ?? {})) { st.x[id] = p.x ?? (typeof p.on === 'string' ? sc.props[p.on]?.x : undefined) ?? 0.5; st.w[id] = propBox(p.is, p).w * (p.scale ?? 1) * STAGE.UNIT; }
+  for (const [id, p] of Object.entries(sc.props ?? {})) { st.x[id] = p.x ?? (typeof p.on === 'string' ? sc.props[p.on]?.x : undefined) ?? 0.5; st.w[id] = propBox(p.is, p).w * (p.scale ?? 1) * STAGE.UNIT; if (typeof p.on === 'string') st.on[id] = p.on; }
   const env = { widthOf: (id) => st.w[id] };
+  // the same rules as in sim.mjs: one pair of hands per thing, and what was held goes down on the other side
+  const free = (id) => { for (const w of Object.keys(st.held)) if (st.held[w] === id) delete st.held[w]; delete st.on[id]; };
+  const take = (who, what) => {
+    const old = st.held[who]; if (old === what) return;
+    if (old) st.x[old] = clamp(st.x[who] + (Math.sign(st.x[who] - st.x[what]) || 1) * ((st.w[old] ?? 200) / 2 + 150) / STAGE.W, 0.04, 0.96);
+    free(what); st.held[who] = what;
+  };
   const clips = [], lines = [], hushes = [], beats = [];
   let t = SCENE_IN;
   const busy = {}; // when each character's body is free again
@@ -67,25 +74,30 @@ function compileScene(sc, si, t0, voice, notes) {
       const add = (name, params, from, T) => { clips.push({ who, act: name, table, c: params, t0: from, T }); return from + T; };
 
       if (table === ACTOR_ACTS && !LIGHT.has(d.act)) {
-        const free = Math.max(start, busy[who] ?? 0);
+        const idle = Math.max(start, busy[who] ?? 0);
         // walk over first if the prop is out of reach, starting early so the act still hits its cue
         let spot = d.act === 'push' ? act.lead(c, { ...st, from: st.x }, env).to : approach(c, st, sc);
         if (spot !== null && spot !== undefined && Math.abs(spot - st.x[who]) > 0.012) {
           const walk = Math.max(0.3, (Math.abs(spot - st.x[who]) * STAGE.W) / 760);
           // ...but "after gate" means after the gate, walking included
-          const from = typeof cue === 'string' && cue.startsWith('after ') ? Math.max(free, at) : Math.max(free, at - walk);
+          const from = typeof cue === 'string' && cue.startsWith('after ') ? Math.max(idle, at) : Math.max(idle, at - walk);
           add('walk', { who, act: 'walk', to: spot, speed: 760 }, from, walk); st.x[who] = spot; at = Math.max(at, from + walk);
-        } else at = Math.max(at, free);
-        if ((d.act === 'carry' || d.act === 'throw') && d.what && st.held[who] !== d.what) { at = add('grab', { who, act: 'grab', what: d.what }, at, 0.5); st.held[who] = d.what; }
+        } else at = Math.max(at, idle);
+        if ((d.act === 'carry' || d.act === 'throw') && d.what && st.held[who] !== d.what) { at = add('grab', { who, act: 'grab', what: d.what }, at, 0.5); take(who, d.what); }
         const want = typeof cue === 'number' && b.say ? say0 + cue * len : null;
         if (want !== null && at - want > 0.6) notes.push(`scenes[${si}].beats[${bi}]: ${who} is still busy, "${d.act}" starts ${(at - want).toFixed(1)}s after its cue`);
       }
       if (['drop', 'carry', 'throw'].includes(d.act)) c.what ??= st.held[who];
       const T = Math.max(0.1, d.for ?? (typeof act.dur === 'function' ? act.dur(c, st) : act.dur));
       const done = add(d.act, c, at, T);
+      const before = { ...st.x };
       if (act.after) act.after(c, d.act === 'push' ? { ...st, x: st.x, from: { ...st.x } } : st, env);
-      if (d.act === 'grab') st.held[who] = d.what;
-      if (d.act === 'drop' || d.act === 'throw') { if (c.what) st.x[c.what] = typeof d.to === 'number' ? d.to : st.x[d.on ?? d.to] ?? st.x[who] + 0.14; delete st.held[who]; }
+      if (d.act === 'grab') take(who, d.what);
+      if (table === PROP_ACTS && ['toss', 'move', 'fall', 'vanish', 'explode'].includes(d.act)) free(who);
+      if (d.act === 'push' || d.act === 'kick') free(d.what);
+      if ((d.act === 'drop' || d.act === 'throw') && c.what) { st.x[c.what] = typeof d.to === 'number' ? d.to : st.x[d.on ?? d.to] ?? st.x[who] + 0.14; free(c.what); if (typeof d.on === 'string') st.on[c.what] = d.on; }
+      const along = (id) => { for (const load of Object.keys(st.on)) if (st.on[load] === id && load !== id) { st.x[load] += st.x[id] - before[id]; along(load); } };
+      for (const id of Object.keys(before)) if (!st.on[id] && st.x[id] !== before[id]) along(id);
       if (table === ACTOR_ACTS && !LIGHT.has(d.act)) busy[who] = done;
       last[who] = done; end = Math.max(end, done);
       if (d.what) last[d.what] = done;

@@ -32,7 +32,14 @@ class Actor {
   }
   get face() { return this.cur.face; }
   kick(ch, v) { this.vel[ch] += v; }
-  hold(o) { if (this.holding && this.holding !== o) this.release(); if (this.holding !== o) this.lift = { x: o.x, y: o.y, t0: o.world.t }; this.holding = o; o.heldBy = this; o.on = null; o.hidden = false; }
+  // One thing at a time, and one pair of hands per thing: what was held goes down on the other side.
+  hold(o) {
+    if (this.holding === o) return;
+    if (o.heldBy) o.heldBy.release();
+    const old = this.release(), away = Math.sign(this.x - o.x) || 1;
+    if (old) old.toss({ x: clamp(this.x + away * (old.w / 2 + 150), 0.04 * STAGE.W, 0.96 * STAGE.W), h: 0, T: 0.35, arc: 40, end: 'thud' });
+    this.lift = { x: o.x, y: o.y, t0: o.world.t }; this.holding = o; o.heldBy = this; o.on = null; o.hidden = false;
+  }
   release() { const o = this.holding; if (o) { o.heldBy = null; this.holding = null; } return o; }
 
   basePose(w) {
@@ -94,7 +101,14 @@ class Prop {
       else { this.params[k] = v; this.kick(-2); }
     }
   }
-  toss(f) { this.on = null; this.heldBy = null; this.flight = { x0: this.x, h0: this.y, t0: this.world.t, spin: 0, ...f }; }
+  // Out of somebody's hands and off what it stands on, to be moved some other way. settle() is the end
+  // of that: back on the same thing if it is still over it, else down to the floor.
+  loose() { const base = this.on ? this.world.props.get(this.on) : null; this.heldBy?.release(); this.on = null; this.stood = null; return base; }
+  settle(base) {
+    if (!base) return;
+    if (!base.hidden && Math.abs(this.x - base.x) <= base.w / 2) { this.on = base.id; this.rel = this.x - base.x; } else this.toss({ x: this.x, h: 0, T: 0.3, arc: 0, end: 'thud' });
+  }
+  toss(f) { this.loose(); this.flight = { x0: this.x, h0: this.y, t0: this.world.t, spin: 0, ...f }; }
   step(dt) {
     const w = this.world;
     this.tweens = this.tweens.filter((q) => { const p = clamp((w.t - q.t0) / q.T); this.params[q.k] = lerp(q.from, q.to, ease.inOut(p)); return p < 1; });
@@ -110,7 +124,6 @@ class Prop {
         if (f.hit) { const v = w.actors.get(f.hit); if (v) { v.kick('rot', Math.sign(f.x - f.x0) * 330); v.kick('sy', -5); v.mood = 'dizzy'; w.fx('stars', { x: v.x, y: rigHeight(v.rig) }); w.fx('impact', { x: v.x, y: 280 }); } this.flight = { x0: this.x, h0: this.y, t0: w.t, x: this.x + Math.sign(f.x - f.x0) * 190, h: 0, T: 0.45, arc: 70, spin: 360, end: 'thud' }; }
       }
     }
-    if (this.on) { const base = w.props.get(this.on); if (base) { this.rel ??= this.x - base.x; if (!base.hidden) { this.x = base.x + this.rel; this.y = base.y + base.h; } } }
     const h = dt / SUB;
     for (let i = 0; i < SUB; i++) { this.sqv += (-820 * this.sq - 15 * this.sqv) * h; this.sq += this.sqv * h; }
   }
@@ -140,9 +153,33 @@ export class World {
     return o ? { x: o.x, y: o.y, w: o.w, h: o.h, prop: o } : null;
   }
 
+  // Everything that stands on something, lowest first: [thing, what it stands on].
+  stacks() {
+    const base = (o) => (o.on && !o.heldBy ? this.props.get(o.on) : undefined), depth = (o, n = 0) => (base(o) && n < 9 ? depth(base(o), n + 1) : n);
+    return [...this.props.values()].filter(base).map((o) => [o, base(o), depth(o)]).sort((a, b) => a[2] - b[2]);
+  }
+  // Before the acts run: things stand where they stand, or come down if what they stood on is gone.
+  stand() {
+    for (const [o, base] of this.stacks()) {
+      if (o.stood && (base.hidden || (base.pivot && Math.abs(base.rot) > 25))) { if (o.hidden) { o.loose(); o.y = 0; } else o.toss({ x: o.x, h: 0, T: 0.35, arc: 30, end: 'thud' }); continue; }
+      if (base.hidden) continue; // it has not come yet
+      o.rel ??= o.x - base.x; o.x = base.x + o.rel; o.y = base.y + base.h; o.stood = [o.x, o.y];
+    }
+  }
+  // After them: what moved takes its load along in the same frame, on top of what the load did itself.
+  carryAlong() {
+    for (const [o, base] of this.stacks()) {
+      if (base.hidden) continue;
+      o.rel ??= o.x - base.x; const at = [base.x + o.rel, base.y + base.h], was = o.stood ?? [o.x, o.y];
+      o.x += at[0] - was[0]; o.y += at[1] - was[1]; o.stood = at;
+    }
+  }
+
   step() {
     const dt = 1 / this.fps;
     this.t = this.frame / this.fps;
+    for (const a of this.actors.values()) if (a.holding?.hidden) a.release();
+    this.stand();
     const direct = new Map(), poses = new Map();
     for (const a of this.actors.values()) { poses.set(a.id, a.basePose(this)); direct.set(a.id, new Set()); }
     for (const c of this.clips) {
@@ -166,6 +203,7 @@ export class World {
     }
     for (const o of this.props.values()) o.step(dt);
     for (const a of this.actors.values()) if (a.holding) { const [hx, hy] = bodyPoint(a.rig, a.cur, 0, -236); const o = a.holding, u = a.lift.t0 > 0 ? ease.out(clamp((this.t - a.lift.t0 + dt) / 0.17)) : 1; o.x = lerp(a.lift.x, a.x + hx, u); o.y = lerp(a.lift.y, -hy - 2, u); o.rot = a.cur.rot * 0.7 * u; } // up in a few frames, not in one
+    this.carryAlong();
     this.stepCamera(dt);
     this.fxs = this.fxs.filter((f) => this.t - f.t0 < f.life);
     this.frame++;
@@ -183,7 +221,9 @@ export class World {
     const to = this.camTo, z = to.zoom ?? 1;
     let x = 960, y = 476;
     if (z !== 1) {
-      const q = to.on ? this.where(to.on) : null;
+      let q = to.on ? this.where(to.on) : null;
+      // somebody who has left is not followed into the white: the camera stays where it last saw them
+      if (q && !(q.actor ?? q.prop).hidden && q.x > 0 && q.x < STAGE.W) this.seen = { to, q }; else if (q && this.seen?.to === to) q = this.seen.q;
       x = q ? q.x : (to.x ?? 0.5) * STAGE.W; y = q ? STAGE.GROUND - (q.y + q.h * (q.actor ? 0.62 : 0.5)) : to.y !== undefined ? STAGE.GROUND - to.y * STAGE.H : 476;
     }
     return { x, y, zoom: z };

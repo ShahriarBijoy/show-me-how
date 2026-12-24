@@ -420,3 +420,72 @@ test('a label on a tinted panel has an edge in the colour of the panel, not a wh
   const edge = (svg) => /<path d="[^"]*" [^>]*fill="([^"]+)" stroke="\1" stroke-width="14\.?0?"/.exec(svg)?.[1];
   assert.equal(edge(shot()), '#ffffff'); const [, wash] = /height="940" fill="([^"]+)"/.exec(shot('warn')); assert.notEqual(wash, '#ffffff'); assert.equal(edge(shot('warn')), wash);
 });
+
+// Plays one beat (or several) without drawing and gives the world back at any second of the scene.
+function perform(sc, ...beats) {
+  const sb = { title: 'T', titleCard: false, cast: { mascot: 'mascot', clerk: 'box #8A8F98' }, scenes: [{ actors: { mascot: { x: 0.25 } }, ...sc, beats: beats.map((b) => (Array.isArray(b) ? { do: b } : b)) }] };
+  assert.deepEqual(lintStoryboard(sb).errors, []);
+  const scene = compileTimeline(sb, {}).scenes[0], world = new World(scene, stage({ mascot: '', clerk: 'box #8A8F98' })), at = (act) => { const c = scene.clips.find((q) => q.act === act); return (p) => c.t0 + c.T * p; };
+  return { world, scene, at, until: (t) => { while (world.t < Math.min(t, scene.t1 - scene.t0) - 1e-6) world.step(); return world; } };
+}
+const STAGE_W = 1920, DESK = { desk: { is: 'desk', x: 0.6 }, mug: { is: 'mug', on: 'desk', x: 0.62 } };
+
+test('something standing on a desk can hop, drop in, slide off and fall like anything else', () => {
+  const rest = perform({ props: DESK }, [{ who: 'mug', act: 'wait' }]).until(9).prop('mug').y;
+  const hop = perform({ props: DESK }, [{ who: 'mug', act: 'bounce' }]); assert.ok(hop.until(hop.at('bounce')(0.5)).prop('mug').y > rest + 50); assert.equal(hop.until(9).prop('mug').y, rest);
+  const drop = perform({ props: { ...DESK, mug: { ...DESK.mug, hidden: true } } }, [{ who: 'mug', act: 'appear', how: 'drop' }]); assert.ok(drop.until(drop.at('appear')(0.2)).prop('mug').y > rest + 300); assert.equal(drop.until(9).prop('mug').y, rest);
+  const anvil = perform({ props: { desk: DESK.desk, anvil: { is: 'anvil', on: 'desk', hidden: true } } }, [{ who: 'anvil', act: 'fall', on: 'mascot' }]).until(9); assert.ok(Math.abs(anvil.prop('anvil').x - anvil.actor('mascot').x) < 2); assert.equal(anvil.prop('anvil').y, 55);
+  const slid = perform({ props: DESK }, [{ who: 'mug', act: 'move', to: 0.65 }], [{ who: 'desk', act: 'move', to: 0.4 }]).until(9); assert.equal(slid.prop('mug').y, rest, 'still on the desk'); assert.ok(Math.abs(slid.prop('mug').x / STAGE_W - 0.45) < 0.01, 'and goes where the desk goes');
+  assert.equal(perform({ props: DESK }, [{ who: 'mug', act: 'move', to: 0.9 }], [{ who: 'mascot', act: 'stare' }]).until(9).prop('mug').y, 0, 'past the edge it is on the floor');
+});
+
+test('what stands on a prop moves with it in the same frame, and comes down when it goes away', () => {
+  const push = perform({ props: DESK }, [{ who: 'mascot', act: 'push', what: 'desk', to: 0.8 }]);
+  for (const p of [0.3, 0.5, 0.7, 1]) { const w = push.until(push.at('push')(p)); assert.ok(Math.abs(w.prop('mug').x - w.prop('desk').x - 0.02 * STAGE_W) < 1e-6, `at ${p}`); }
+  for (const act of ['explode', 'vanish', 'topple']) { const w = perform({ props: DESK }, [{ who: 'desk', act }], [{ who: 'mascot', act: 'stare' }]).until(9); assert.equal(w.prop('mug').y, 0, act); assert.equal(w.prop('mug').hidden, false); }
+});
+
+test('hands let go of what is taken, tossed or blown up, and put one thing down before taking the next', () => {
+  const props = { box: { is: 'box', x: 0.45 }, key: { is: 'key', x: 0.65 } }, actors = { mascot: { x: 0.25 }, clerk: { x: 0.85 } }, grab = { who: 'mascot', act: 'grab', what: 'box' };
+  for (const then of [{ who: 'box', act: 'explode' }, { who: 'box', act: 'vanish' }, { who: 'box', act: 'toss', to: 0.8 }, { who: 'box', act: 'move', to: 0.8 }, { who: 'mascot', act: 'kick', what: 'box', to: 0.8 }, { who: 'clerk', act: 'grab', what: 'box' }]) {
+    const w = perform({ props, actors }, [grab, then], [{ who: 'mascot', act: 'stare' }]).until(9), box = w.prop('box');
+    assert.equal(w.actor('mascot').holding, null, JSON.stringify(then)); assert.ok(Math.abs(w.actor('mascot').cur.aL) < 0.1, 'arms down');
+    if (then.to) { assert.ok(Math.abs(box.x / STAGE_W - 0.8) < 0.01); assert.equal(box.y, 0); }
+    if (then.who === 'clerk') assert.equal(box.heldBy, w.actor('clerk'));
+  }
+  const both = perform({ props, actors }, [grab, { who: 'mascot', act: 'grab', what: 'key' }], [{ who: 'mascot', act: 'stare' }]).until(9);
+  assert.equal(both.actor('mascot').holding, both.prop('key')); assert.equal(both.prop('box').y, 0); assert.equal(both.prop('box').rot, 0);
+});
+
+test('a rattle keeps the tilt a prop had, and the camera does not follow anybody out of the picture', () => {
+  const w = perform({ props: { sign: { is: 'sign', x: 0.6, rot: 20 }, srv: { is: 'server', x: 0.8 } } }, [{ who: 'sign', act: 'shake' }, { who: 'srv', act: 'topple' }, { who: 'srv', act: 'shake' }], [{ who: 'mascot', act: 'stare' }]).until(9);
+  assert.equal(w.prop('sign').rot, 20); assert.equal(w.prop('srv').rot, 90);
+  assert.ok(perform({ actors: { mascot: { x: 0.25 }, clerk: { x: 0.75 } } }, [{ act: 'zoom', on: 'clerk' }, { who: 'clerk', act: 'exit' }], [{ who: 'mascot', act: 'stare' }]).until(9).cam.x <= STAGE_W + 30);
+});
+
+test('a melted mascot takes its antenna down with it', () => {
+  const top = (melt) => Math.min(...[...drawRig(parseRig('box #8a8f98 antenna'), { ...NEUTRAL, melt }, { pen: makePen() }).matchAll(/<circle cx="[-\d.]+" cy="([-\d.]+)" r="10"/g)].map((m) => Number(m[1])));
+  assert.ok(top(1) > top(0) + 120, `${top(0)} -> ${top(1)}`);
+});
+
+test('wrong kinds of values are named by lint, never thrown, drawn as nothing or waited for forever', () => {
+  const act = (d) => board([{ do: [d] }]), prop = (p) => board([{ say: 'Hi.' }], { props: { box: { is: 'box', x: 0.7, ...p } } });
+  const cases = [
+    [act({ who: 'mascot', act: 'walk', to: 0.8, speed: 0 }), /"speed" must be a number from 50/], [act({ who: 'mascot', act: 'run', to: 0.8, speed: 2 }), /"speed"/], [act({ who: 'mascot', act: 'stare', for: 99999 }), /"for" must be a number from 0 to 30/],
+    [act({ who: 'mascot', act: 'use', what: 'box', set: { opened: 1 } }), /has no knob "opened"/], [act({ who: 'mascot', act: 'use', what: 'box', set: { open: 'x' } }), /"open" must be a number/], [act({ who: 'box', act: 'set', delay: 'left' }), /"delay"/],
+    [board([{ say: 'Hi.', pause: '0.8' }]), /beats\[0\]: "pause" must be a number/], [board([{ say: 'Hi.' }], { hold: '1' }), /"hold"/], [board([{ do: { who: 'mascot', act: 'wave' } }]), /"do" must be a list/], [board([{ do: [null] }]), /do\[0\]: must be an object/], [board({}), /needs beats/], [board([null]), /beats\[0\]: must be an object/],
+    [board([{ say: 'Hi.' }], { actors: { mascot: null } }), /actors\.mascot: must be an object/], [board([{ say: 'Hi.' }], { props: { a: null } }), /props\.a: needs "is"/], [prop({ rot: '45' }), /"rot"/], [prop({ scale: 'big' }), /"scale"/], [prop({ y: 'big' }), /"y"/], [board([{ say: 'Hi.' }], { actors: { mascot: { scale: 0 } } }), /"scale"/],
+    [{ ...board([{ say: 'Hi.' }]), outro: 'The end.' }, /outro: must be an object/],
+  ];
+  for (const [sb, why] of cases) assert.match(lintStoryboard(sb).errors.join('\n'), why, JSON.stringify(sb.scenes[0]).slice(0, 160));
+  const advice = (sb) => lintStoryboard(sb).warnings.join('\n');
+  assert.match(advice(board([{ say: 'Hi.', actions: [] }])), /a beat has no "actions"/);
+  assert.match(advice(board([{ do: [{ who: 'mascot', act: 'wave' }] }], { actors: { mascot: { hidden: true } } })), /mascot is hidden, so nobody sees this "wave"/);
+  assert.doesNotMatch(advice(board([{ do: [{ who: 'mascot', act: 'enter', from: 'left', to: 0.3 }, { who: 'mascot', act: 'wave' }] }], { actors: { mascot: { hidden: true } } })), /is hidden/);
+});
+
+test('a picture that is swapped in by an act is loaded too', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'smh-swap-')); for (const [f, c] of [['a.png', '#ff0000'], ['b.png', '#0000ff']]) await sharp({ create: { width: 40, height: 40, channels: 3, background: c } }).png().toFile(join(dir, f));
+  const sb = board([{ do: [{ who: 'pic', act: 'set', src: 'b.png' }] }], { props: { pic: { is: 'image', x: 0.6, src: 'a.png' } } });
+  assert.deepEqual([...(await stageFor({ sb, design: structuredClone(DEFAULTS), cwd: dir, base: dir, env: {} })).images.keys()], ['a.png', 'b.png']);
+});

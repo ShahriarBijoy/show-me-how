@@ -31,7 +31,7 @@ const window01 = (p, a, b) => clamp((p - a) / (b - a));
 // up at `a`, stays, down after `b`
 const plateau = (p, a = 0.15, b = 0.85) => Math.min(window01(p, 0, a), 1 - window01(p, b, 1));
 
-const travel = (speed) => (c, st) => Math.max(0.35, Math.abs(px(c.to) - px(st.x[c.who] ?? 0.5)) / (c.speed ?? speed));
+const travel = (speed) => (c, st) => clamp(Math.abs(px(c.to) - px(st.x[c.who] ?? 0.5)) / (c.speed ?? speed), 0.35, 12);
 const arrive = (c, st) => { if (c.to !== undefined) st.x[c.who] = c.to; };
 
 // One step of a walk. `phase` counts strides; feet alternate stance (sliding back under the body)
@@ -246,7 +246,7 @@ export const ACTOR_ACTS = {
     after(c, st, w) { st.x[c.what] = c.to; st.x[c.who] = pushSpot(c, st, w); },
     run(k) {
       const { a, c, m, pose, p, w } = k, o = w.prop(c.what);
-      if (k.first) { o.on = null; m.o0 = o.x; m.dir = Math.sign(px(c.to) - o.x) || 1; m.steps = 0; m.gap = o.w / 2 + 148 * a.rig.size; }
+      if (k.first) { m.base = o.loose(); m.o0 = o.x; m.dir = Math.sign(px(c.to) - o.x) || 1; m.steps = 0; m.gap = o.w / 2 + 148 * a.rig.size; }
       const go = window01(p, 0.12, 1), jerk = go + Math.sin(go * TAU * 5) * 0.012;
       o.x = lerp(m.o0, px(c.to), clamp(jerk)); a.x = o.x - m.dir * m.gap;
       const phase = Math.abs(o.x - m.o0) / (150 * a.rig.size);
@@ -255,7 +255,7 @@ export const ACTOR_ACTS = {
       hands(pose, reach, -150, reach + m.dir * 6, -86); pose.tilt = 0.5; pose.lid = 0.15; pose.shiver = 0.25; pose.lookX = m.dir * 0.4; o.rot = -m.dir * 1.2 * Math.abs(Math.sin(go * 20));
       if (Math.floor(phase * 2) > m.steps) { m.steps = Math.floor(phase * 2); w.sound('creak', 0.35); w.fx('dust', { x: a.x - m.dir * 60, y: 0, n: 1 }); }
       if (Math.floor(k.t * 2) !== m.sw) { m.sw = Math.floor(k.t * 2); w.fx('sweat', { who: a.id }); }
-      if (k.last) o.rot = 0;
+      if (k.last) { o.rot = 0; o.settle(m.base); }
     },
   },
   grab: {
@@ -342,18 +342,18 @@ export const PROP_ACTS = {
     about: 'goes away', params: { how: 'pop | poof | fade | fall | left | right' }, dur: 0.45,
     run(k) {
       const { o, c, m, p, w } = k, how = c.how ?? 'pop';
-      if (k.first) { m.x = o.x; m.y = o.y; w.sound({ pop: 'pop', poof: 'poof', fall: 'whoosh-down', left: 'whoosh', right: 'whoosh' }[how] ?? 'tick', 0.5); if (how === 'poof') w.fx('poof', { x: o.x, y: o.y + o.h / 2 }); }
+      if (k.first) { if (['fall', 'left', 'right'].includes(how)) o.loose(); m.x = o.x; m.y = o.y; w.sound({ pop: 'pop', poof: 'poof', fall: 'whoosh-down', left: 'whoosh', right: 'whoosh' }[how] ?? 'tick', 0.5); if (how === 'poof') w.fx('poof', { x: o.x, y: o.y + o.h / 2 }); }
       if (how === 'pop' || how === 'poof') o.sx = o.sy = Math.max(0.01, 1 - ease.in(p)); else if (how === 'fade') o.alpha = 1 - p; else if (how === 'fall') { o.y = m.y - 700 * p * p; o.rot = 40 * p; } else o.x = m.x + (how === 'left' ? -1 : 1) * STAGE.W * ease.in(p);
       if (k.last) { o.hidden = true; o.sx = o.sy = 1; o.alpha = 1; o.rot = 0; o.x = m.x; o.y = m.y; }
     },
   },
-  move: { about: 'glides to x (and `y`: height above the ground, 0..1)', params: { 'to!': 'x', y: 'height' }, dur: 0.7, after(c, st) { st.x[c.who] = c.to; }, run(k) { const { o, m, c } = k; if (k.first) { o.on = null; m.x = o.x; m.y = o.y; k.w.sound('whoosh', 0.35); } const e = ease.inOut(k.p); o.x = lerp(m.x, px(c.to), e); if (c.y !== undefined) o.y = lerp(m.y, c.y * STAGE.H, e); } },
+  move: { about: 'glides to x (and `y`: height above the ground, 0..1)', params: { 'to!': 'x', y: 'height' }, dur: 0.7, after(c, st) { st.x[c.who] = c.to; }, run(k) { const { o, m, c } = k; if (k.first) { m.held = !!o.heldBy; m.base = o.loose(); m.x = o.x; m.y = o.y; k.w.sound('whoosh', 0.35); } const e = ease.inOut(k.p); o.x = lerp(m.x, px(c.to), e); if (c.y !== undefined || m.held) o.y = lerp(m.y, (c.y ?? 0) * STAGE.H, e); else if (k.last) o.settle(m.base); } },
   toss: { about: 'flies in an arc to x, onto a character, or into another prop', params: { 'to!': 'x or <id>', spin: 'turns (1; 0 for things with lettering, so a 6 never becomes a 9)' }, dur: 0.7, after(c, st) { st.x[c.who] = typeof c.to === 'number' ? c.to : st.x[c.to] ?? 0.5; }, run(k) { if (k.first) { k.w.sound('whoosh', 0.5); k.o.toss({ ...landing(k.w, k.c.to), T: k.T, arc: 280, spin: 360 * (k.c.spin ?? (lettered(k.o) ? 0 : 1)) }); } } },
   fall: {
     about: 'drops from the sky onto a character and flattens them (they stay flat until `getup`)', params: { 'on!': 'character id' }, dur: 1.15, after(c, st) { st.x[c.who] = st.x[c.on] ?? 0.5; },
     run(k) {
       const { o, c, m, p, w } = k, v = w.actor(c.on);
-      if (k.first) { o.hidden = false; o.x = v.x; w.sound('whoosh-down', 0.7); v.gaze = { dir: 'up' }; }
+      if (k.first) { o.loose(); o.hidden = false; o.x = v.x; w.sound('whoosh-down', 0.7); v.gaze = { dir: 'up' }; }
       const f = clamp(p / 0.6);
       o.x = v.x; o.y = 1000 - 945 * f * f; w.fx('shadow', { x: v.x, w: o.w * f, life: 0.05 });
       if (f >= 1) { if (!m.h) { m.h = 1; v.flat = 1; v.under = o; o.z = 30; v.mood = 'dizzy'; o.kick(-7); w.sound(o.is === 'piano' ? 'piano-crash' : 'crash', 0.8); w.sound('splat', 0.6); w.quake(22, 0.45); w.fx('impact', { x: v.x, y: 60, big: true }); } o.y = 55; }
@@ -364,7 +364,7 @@ export const PROP_ACTS = {
     if (k.first) { const { who, act, at, for: _f, delay, sound: _s, ...knobs } = k.c; k.o.tween(knobs, k.T); if (sound !== false && !clock) k.w.sound(typeof sound === 'string' ? sound : knobs.ringing > 0 ? 'vibrate' : 'tick', 0.5); }
     if (clock && k.t >= (k.m.s ?? 0)) { k.m.s = (k.m.s ?? 0) + 1; k.w.sound('ticking', 0.5); } // one second of ticking per second of sand
   } },
-  shake: { about: 'rattles', params: { for: 'seconds' }, dur: 0.7, run(k) { k.o.rot = Math.sin(k.t * 60) * 4 * (1 - k.p * 0.5); k.o.jx = Math.sin(k.t * 71) * 6; if (k.first) k.w.sound('creak', 0.5); if (k.last) { k.o.rot = 0; k.o.jx = 0; } } },
+  shake: { about: 'rattles', params: { for: 'seconds' }, dur: 0.7, run(k) { if (k.first) { k.m.rot = k.o.rot; k.w.sound('creak', 0.5); } k.o.rot = k.m.rot + Math.sin(k.t * 60) * 4 * (1 - k.p * 0.5); k.o.jx = Math.sin(k.t * 71) * 6; if (k.last) { k.o.rot = k.m.rot; k.o.jx = 0; } } },
   spin: { about: 'spins', params: { turns: 'number' }, dur: 0.8, run(k) { if (k.first) k.w.sound('whoosh', 0.4); k.m.y ??= k.o.y; k.o.spin = 360 * (k.c.turns ?? 1) * ease.inOut(k.p); k.o.y = k.m.y + Math.sin(k.p * Math.PI) * 90; if (k.last) { k.o.spin = 0; k.o.y = k.m.y; k.o.kick(-3); } } },
   grow: { about: 'grows or shrinks to a scale and stays', params: { 'to!': 'scale, 1 = natural' }, dur: 0.6, run(k) { if (k.first) { k.m.s = k.o.scale; k.w.sound(k.c.to * U > k.o.scale ? 'slide-up' : 'whoosh-down', 0.4); } k.o.scale = lerp(k.m.s, k.c.to * U, ease.back(k.p)); } },
   bounce: { about: 'hops once, pleased with itself', params: {}, dur: 0.5, run(k) { if (k.first) { k.m.y = k.o.y; k.w.sound('spring', 0.4); } k.o.y = k.m.y + Math.sin(k.p * Math.PI) * 70; if (k.last) { k.o.y = k.m.y; k.o.kick(-4); } } },

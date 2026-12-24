@@ -129,7 +129,9 @@ function clearPaper(data, width, height) {
 // Shrunk once here instead of on every frame.
 async function loadImages(sb, base) {
   const images = new Map();
-  for (const sc of sb.scenes) for (const [id, p] of Object.entries(sc.props ?? {})) {
+  // the ones on stage, and the ones an act swaps in later
+  const swapped = (sc) => (sc.beats ?? []).flatMap((b) => b.do ?? []).map((d) => (d.act === 'set' ? { id: d.who, src: d.src } : d.act === 'use' ? { id: d.what, src: d.set?.src } : {})).filter((q) => q.src && sc.props?.[q.id]?.is === 'image').map((q) => [q.id, { is: 'image', src: q.src }]);
+  for (const sc of sb.scenes) for (const [id, p] of [...Object.entries(sc.props ?? {}), ...swapped(sc)]) {
     if (p.is !== 'image' || images.has(p.src)) continue;
     // a storyboard can come from a repo or a pull request, so it may only name pictures lying next to it
     if (/^[\\/]|^\w:|(^|[\\/])\.\.([\\/]|$)/.test(p.src) || !/\.(png|jpe?g|webp)$/i.test(p.src)) throw new Error(`props.${id}: image "${p.src}" must be a png, jpg or webp in the storyboard's own folder`);

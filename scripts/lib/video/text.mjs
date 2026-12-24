@@ -20,7 +20,7 @@ function loadFont(file) {
 
 // Characters handwriting fonts tend to lack, mapped to something they do have. Without this an
 // arrow in a label comes out as an empty box.
-const SUBSTITUTE = { '→': '->', '←': '<-', '⇒': '=>', '✓': 'ok', '✔': 'ok', '✗': 'x', '✘': 'x', '…': '...', '—': '-', '–': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '•': '-', '\u00a0': ' ' };
+const SUBSTITUTE = { '→': '->', '←': '<-', '⇒': '=>', '✓': 'ok', '✔': 'ok', '✅': 'ok', '❌': 'x', '\ufe0f': '', '✗': 'x', '✘': 'x', '…': '...', '—': '-', '–': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '•': '-', '\u00a0': ' ' };
 
 export function makeText(file = DEFAULT_FONT_FILE) {
   const font = loadFont(file);

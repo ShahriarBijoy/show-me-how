@@ -55,6 +55,15 @@ export function actTable(who, scene) {
   return null;
 }
 
+// The value of a field that takes a number, checked: what is wrong with it, or nothing.
+const badNumber = (v, min, max) => (v === undefined || (typeof v === 'number' && v >= min && v <= max) ? null : `must be a number from ${min} to ${max}, without quotes; got ${JSON.stringify(v)}`);
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const FIELDS = {
+  storyboard: ['title', 'subtitle', 'titleCard', 'length', 'cast', 'sets', 'scenes', 'remember', 'outro', 'tone', 'voice', 'style', 'mood', 'music', 'captions'],
+  scene: ['id', 'actors', 'props', 'beats', 'card', 'place', 'tint', 'camera', 'transition', 'hold', 'set'],
+  beat: ['say', 'do', 'lead', 'pause', 'hush'],
+};
+
 const wordCount = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
 
 // Naming a side character must not write the star out: a mascot somebody put on stage is in the cast.
@@ -67,7 +76,9 @@ export function castOf(sb) {
 export function lintStoryboard(sb) {
   const errors = [], warnings = [];
   const err = (where, msg) => errors.push(`${where}: ${msg}`), warn = (where, msg) => warnings.push(`${where}: ${msg}`);
-  if (!sb || typeof sb !== 'object') return { errors: ['storyboard: must be a JSON object'], warnings };
+  const unknown = (where, o, what) => { for (const k of Object.keys(o)) if (!FIELDS[what].includes(k) && !/^[_$/]/.test(k)) warn(where, `a ${what} has no "${k}", so it does nothing.${nearest(k, FIELDS[what])} It has: ${FIELDS[what].join(', ')}`); };
+  if (!isObject(sb)) return { errors: ['storyboard: must be a JSON object'], warnings };
+  unknown('storyboard', sb, 'storyboard');
   if (!sb.title) err('title', 'missing');
   if (!Array.isArray(sb.scenes) || !sb.scenes.length) { err('scenes', 'needs at least one scene'); return { errors, warnings }; }
   for (const [id, rig] of Object.entries(sb.cast ?? {})) { if (rig === 'mascot') continue; try { parseRig(rig); } catch (e) { err(`cast.${id}`, e.message); } }
@@ -75,12 +86,17 @@ export function lintStoryboard(sb) {
   if (sb.length !== undefined && !(sb.length >= 10 && sb.length <= 300)) err('length', 'is the length you are aiming for in seconds, 10..300');
   if (sb.captions !== undefined && typeof sb.captions !== 'boolean') err('captions', 'must be true or false, without quotes');
   if (sb.music !== undefined && sb.music !== false && !['none', ...MUSIC_MOODS].includes(sb.music)) err('music', `unknown music "${sb.music}".${oneOf(sb.music, ['none', ...MUSIC_MOODS])}`);
+  if (sb.outro !== undefined && !isObject(sb.outro)) err('outro', 'must be an object: { "say": "the last line" }');
   if (sb.outro?.say !== undefined && typeof sb.outro.say !== 'string') err('outro.say', 'must be text in quotes');
   const cast = Object.keys(castOf(sb));
 
   let spoken = 0, acts = 0; const mascotActs = new Map();
   sb.scenes.forEach((sc, si) => {
+    if (!isObject(sc)) { err(`scenes[${si}]`, 'must be an object with "actors", "props" and "beats"'); return; }
     const S = `scenes[${si}]${sc.id ? ` (${sc.id})` : ''}`;
+    unknown(S, sc, 'scene');
+    const hold = badNumber(sc.hold, 0, 30); if (hold) err(S, `"hold" ${hold}`);
+    for (const list of ['actors', 'props']) if (sc[list] !== undefined && !isObject(sc[list])) { err(`${S}.${list}`, 'must be an object: { "<id>": { ... } }'); return; }
     if (sc.transition && !TRANSITIONS.includes(sc.transition)) err(S, `unknown transition "${sc.transition}".${oneOf(sc.transition, TRANSITIONS)}`);
     if (sc.tint && !['flow', 'warn', 'note'].includes(sc.tint)) err(S, `tint must be flow | warn | note, got "${sc.tint}"`);
     if (sc.card) { if (!sc.card.text) err(S, 'card needs text'); if (sc.card.for !== undefined && !(sc.card.for >= 0.5)) err(S, 'card "for" must be at least 0.5 seconds'); if (sc.card.say !== undefined && typeof sc.card.say !== 'string') err(S, 'card "say" must be text in quotes'); spoken += wordCount(sc.card.say); return; }
@@ -90,12 +106,15 @@ export function lintStoryboard(sb) {
     const dup = Object.keys(sc.actors ?? {}).filter((x) => sc.props?.[x]); if (dup.length) err(S, `"${dup[0]}" is both an actor and a prop; give them different ids`);
     for (const [id, a] of Object.entries(sc.actors ?? {})) {
       if (!cast.includes(id)) err(`${S}.actors.${id}`, `not in the cast. Add it to top-level "cast" or use one of: ${cast.join(', ')}`);
+      if (!isObject(a)) { err(`${S}.actors.${id}`, 'must be an object like { "x": 0.3 }'); continue; }
+      const size = badNumber(a.scale, 0.1, 5); if (size) err(`${S}.actors.${id}`, `"scale" ${size}`);
       if (a.mood && !(a.mood in MOODS)) err(`${S}.actors.${id}`, `unknown mood "${a.mood}".${oneOf(a.mood, Object.keys(MOODS))}`);
       if (a.x !== undefined && (typeof a.x !== 'number' || a.x < -0.3 || a.x > 1.3)) err(`${S}.actors.${id}`, `x must be a fraction of the stage width (0 left .. 1 right), got ${JSON.stringify(a.x)}`);
     }
     for (const [id, p] of Object.entries(sc.props ?? {})) {
       const P = `${S}.props.${id}`;
-      if (!p.is) { err(P, 'needs "is": the prop name'); continue; }
+      if (!isObject(p) || !p.is) { err(P, 'needs "is": the prop name'); continue; }
+      for (const [k, min, max] of [['y', -1, 2], ['scale', 0.05, 10], ['rot', -3600, 3600], ['z', -100, 100]]) { const bad = badNumber(p[k], min, max); if (bad) err(P, `"${k}" ${bad}`); }
       if (!PROPS[p.is]) { err(P, `unknown prop "${p.is}".${oneOf(p.is, Object.keys(PROPS))}`); continue; }
       if (typeof p.on === 'string' && !sc.props[p.on]) err(P, `stands on "${p.on}", which is not a prop in this scene`);
       if (p.x !== undefined && (typeof p.x !== 'number' || p.x < -0.3 || p.x > 1.3)) err(P, `x must be a fraction of the stage width (0 left .. 1 right), got ${JSON.stringify(p.x)}`);
@@ -105,15 +124,25 @@ export function lintStoryboard(sb) {
         else if (k in PROPS[p.is].params && !(k === 'on' && typeof p.on === 'string')) { const bad = badKnob(PROPS[p.is], k, p[k]); if (bad) err(P, bad); }
     }
     if (!Array.isArray(sc.beats) || !sc.beats.length) { err(S, 'needs beats'); return; }
+    const unseen = new Set(Object.entries(sc.actors ?? {}).filter(([, q]) => q?.hidden).map(([id]) => id));
+    const knobs = (where, id, wanted) => {
+      const spec = PROPS[sc.props[id]?.is], has = spec?.params ?? {};
+      for (const [k, v] of Object.entries(wanted)) { const bad = k in has ? badKnob(spec, k, v) : `"${sc.props[id]?.is}" has no knob "${k}". It has: ${Object.keys(has).join(', ')}`; if (bad) err(where, bad); }
+    };
     if (sc.beats.length > 5) warn(S, `${sc.beats.length} beats on one set; change the scene every 3-4 beats to keep it moving`);
     sc.beats.forEach((b, bi) => {
-      const B = `${S}.beats[${bi}]`, n = wordCount(b.say); spoken += n;
+      const B = `${S}.beats[${bi}]`;
+      if (!isObject(b)) { err(B, 'must be an object with "say", "do" or both'); return; }
+      const n = wordCount(b.say); spoken += n; unknown(B, b, 'beat');
+      for (const k of ['lead', 'pause']) { const bad = badNumber(b[k], 0, 30); if (bad) err(B, `"${k}" ${bad}`); }
+      if (b.do !== undefined && !Array.isArray(b.do)) { err(B, '"do" must be a list: [ { "who": "mascot", "act": "wave" } ]'); return; }
       if (b.say !== undefined && typeof b.say !== 'string') { err(B, '"say" must be text in quotes'); return; }
       if (!b.say && !(b.do ?? []).length) err(B, 'is empty: give it "say", "do" or both');
       if (n > 32) warn(B, `${n} words in one line; split it, long lines kill the timing (aim for 8-22)`);
       if (n > 12 && !(b.do ?? []).length) warn(B, 'the narrator talks and nobody moves; give someone something to do');
       (b.do ?? []).forEach((d, di) => {
         const D = `${B}.do[${di}]`; acts++;
+        if (!isObject(d)) { err(D, 'must be an object like { "who": "mascot", "act": "wave" }'); return; }
         const table = actTable(d.who, sc);
         if (!table) { err(D, `"${d.who}" is not on stage. This scene has: ${ids.join(', ')} (or leave "who" out for camera and lettering)`); return; }
         const act = table[d.act];
@@ -125,13 +154,19 @@ export function lintStoryboard(sb) {
         for (const key of Object.keys(act.params)) if (key.endsWith('!') && d[key.slice(0, -1)] === undefined) err(D, `${d.act} needs "${key.slice(0, -1)}" (${act.params[key]})`);
         const params = new Set([...Object.keys(act.params).map((k) => k.replace('!', '')), 'who', 'act', 'at', 'delay', 'for', ...(act.params['at!'] || act.params.at ? ['when'] : [])]);
         if (!params.has('*')) for (const k of Object.keys(d)) if (!params.has(k)) warn(D, `${d.act} ignores "${k}"`);
-        if (act === PROP_ACTS.set) { const has = PROPS[sc.props[d.who].is]?.params ?? {}; for (const k of Object.keys(d)) if (!['who', 'act', 'at', 'delay', 'for', 'sound'].includes(k) && !(k in has)) err(D, `"${sc.props[d.who].is}" has no knob "${k}". It has: ${Object.keys(has).join(', ')}`); else if (k in has) { const bad = badKnob(PROPS[sc.props[d.who].is], k, d[k]); if (bad) err(D, bad); } }
+        if (act === PROP_ACTS.set) knobs(D, d.who, Object.fromEntries(Object.entries(d).filter(([k]) => !['who', 'act', 'at', 'delay', 'for', 'sound'].includes(k))));
+        if (d.act === 'use' && isObject(d.set) && sc.props?.[d.what]) knobs(`${D}.set`, d.what, d.set);
+        if (table === ACTOR_ACTS) {
+          if (['enter', 'appear', 'peek'].includes(d.act)) unseen.delete(d.who);
+          else if (unseen.has(d.who) && d.act !== 'mood') { unseen.delete(d.who); warn(D, `${d.who} is hidden, so nobody sees this "${d.act}". Bring them on first with enter, appear or peek`); }
+        }
         for (const [k, v] of Object.entries(d)) {
           if (k === 'to' && typeof v === 'number' && d.act !== 'grow' && d.act !== 'zoom' && (v < -0.3 || v > 1.3)) err(D, `"to" is a fraction of the stage width (0..1), got ${v}`);
           if (['who', 'act'].includes(k)) continue;
           const about = act.params[k] ?? act.params[`${k}!`] ?? (k === 'for' || k === 'delay' ? 'seconds' : null);
-          const bad = about && !(act.params['*'] && k !== 'for') ? badParam(about, v, { actors: Object.keys(sc.actors ?? {}), props: Object.keys(sc.props ?? {}) }) : null;
+          const bad = about && !(act.params['*'] && !['for', 'delay'].includes(k)) ? badParam(about, v, { actors: Object.keys(sc.actors ?? {}), props: Object.keys(sc.props ?? {}) }) : null;
           if (bad) err(D, `"${k}": ${JSON.stringify(v)} ${bad}`);
+          else if (['for', 'delay', 'speed'].includes(k)) { const off = k === 'speed' ? badNumber(v, 50, 5000) : badNumber(v, k === 'delay' ? -10 : 0, 30); if (off) err(D, `"${k}" ${off}${k === 'speed' ? ` (${about})` : ' (seconds)'}`); }
         }
         if (d.act === 'mood' && !(d.is in MOODS)) err(D, `unknown mood "${d.is}".${oneOf(d.is, Object.keys(MOODS))}`);
         const s = d.act === 'sound' ? d.name : typeof d.sound === 'string' ? d.sound : undefined;
@@ -146,7 +181,7 @@ export function lintStoryboard(sb) {
       });
     });
   });
-  if (!sb.scenes.some((s) => s.beats?.some((b) => b.do?.some((d) => d.act === 'stare')))) warn('comedy', 'nobody ever stares at the camera; one well-placed "stare" after a bad idea is the cheapest laugh there is');
+  if (!errors.length && !sb.scenes.some((s) => s.beats?.some((b) => b.do?.some((d) => d.act === 'stare')))) warn('comedy', 'nobody ever stares at the camera; one well-placed "stare" after a bad idea is the cheapest laugh there is');
   const top = [...mascotActs.entries()].sort((a, b) => b[1] - a[1])[0];
   if (top && acts > 14 && top[1] / acts > 0.3) warn('comedy', `"${top[0]}" is used ${top[1]} times; vary the acting`);
   // about 1.5 spoken words per second of finished video, acting and pauses included

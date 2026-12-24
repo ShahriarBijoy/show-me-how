@@ -169,7 +169,7 @@ export function drawRig(rig, pose, { boil = 0, seed = 7, eyeShape = 'dot', t = 0
   const outline = dark ? '' : ` stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"`;
   const bodyD = body.flat ? `M${pts.map(([x, y]) => `${fmt(x)} ${fmt(y)}`).join('L')}Z` : smoothPath(pts, true);
   if (rig.top !== 'none') {
-    const topY = Math.min(...body.pts.map((p) => p[1])) * BODY_H;
+    const topY = Math.min(...body.pts.map((p) => p[1])) * BODY_H * (1 - (melt || 0) * 0.86);
     const [x, y] = P(0, topY + 6);
     const lag = pose.rot * 0.6;
     if (rig.top === 'antenna') { const [bx, by] = P(-lag * 1.2, topY - 56); mid += stick([[x, y], P(-lag * 0.4, topY - 28), [bx, by]]) + `<circle cx="${fmt(bx)}" cy="${fmt(by)}" r="10" fill="${rig.color}"${outline || ''}/>`; }
