@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,4 +51,18 @@ test('a film that no longer says anything loses the subtitles of the version tha
   const r = await run('render', ...at, '--out', join(dir, 'x.mp4'), '--draft', '--width', '320');
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.srt, null);
   assert.equal(existsSync(join(dir, 'x.srt')), false); assert.equal(existsSync(join(dir, 'other.srt')), true);
+});
+
+test('a video that is open in a player is not lost work: the message says what to do and where the new one is', { skip: (!hasFfmpeg && 'ffmpeg not installed') || (process.getuid?.() === 0 && 'root may write anywhere') }, async () => {
+  const { dir, at } = repo(SHORT), out = join(dir, 'x.mp4'); writeFileSync(out, 'the old one'); chmodSync(out, 0o444); // what a player's lock looks like from here
+  const r = await run('render', ...at, '--out', out, '--draft'); chmodSync(out, 0o644);
+  assert.equal(r.ok, false); assert.match(r.stderr, /cannot be replaced.*Close it and render again.*movie-\d+\.mp4$/);
+  assert.equal(readFileSync(out, 'utf8'), 'the old one'); assert.ok(existsSync(/from (.+)$/.exec(r.stderr)[1]));
+});
+
+test('settings that look right but are not are caught before anything is recorded', async () => {
+  const lint = async (extra) => run('lint', ...repo({ ...SHORT, ...extra }).at);
+  const [off, empty, word, none, at] = await Promise.all([lint({ music: false }), lint({ music: '' }), lint({ captions: 'off' }), lint({ captions: false, music: 'none' }), (() => { const { dir, at } = repo(SHORT); return run('preview', ...at, '--out', join(dir, 's.png'), '--at', 'abc'); })()]);
+  assert.equal(off.ok, true, 'music: false reads as no music'); assert.equal(none.ok, true);
+  assert.match(empty.errors.join(), /unknown music/); assert.match(word.errors.join(), /captions: must be true or false/); assert.match(at.stderr, /--at takes seconds/);
 });

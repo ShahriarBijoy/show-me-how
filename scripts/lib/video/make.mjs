@@ -12,6 +12,7 @@ import { pages } from './page.mjs';
 import { contactSheet, encode, findFfmpeg, still } from './render.mjs';
 import { alignWords } from './audio/align.mjs';
 import { planTakes, speakTake } from './audio/takes.mjs';
+import { hasWords } from './audio/text.mjs';
 import { detectTts, estimateSeconds, plainText, speak } from './audio/tts.mjs';
 import { resolveTone, resolveVoice } from './audio/voices.mjs';
 import { readWav, writeWav, RATE } from './audio/wav.mjs';
@@ -40,7 +41,7 @@ const pickTts = (design, env) => detectTts({ pinned: design.video.tts, model: de
 // Voice, style and music for this video: the storyboard wins, then show-me-how.md, then the tone.
 export function casting(sb, design, tts) {
   const tone = resolveTone(sb.tone || design.video.tone || undefined);
-  return { tone, voice: resolveVoice(sb.voice || design.video.voice || '', tone, { backend: tts.name, model: tts.model }), style: sb.style ?? tone.style, music: sb.music ?? (design.video.music === 'off' ? 'none' : tone.music) };
+  return { tone, voice: resolveVoice(sb.voice || design.video.voice || '', tone, { backend: tts.name, model: tts.model }), style: sb.style ?? tone.style, music: sb.music === false ? 'none' : sb.music ?? (design.video.music === 'off' ? 'none' : tone.music) };
 }
 
 // What to call the voice that was really heard: only Google's backends have named voices.
@@ -54,7 +55,14 @@ export async function record({ sb, design, scratch, env = process.env, speakFn =
   const lines = spokenLines(sb), voice = {}, failed = [], warnings = [];
   const fileFor = (text) => join(dir, `${createHash('sha256').update(JSON.stringify([tts.name, tts.model, cast.voice, cast.style, text])).digest('hex').slice(0, 12)}.wav`);
   // One entry per different text: a line said twice is recorded once.
-  const missing = [...new Set(lines.map((l) => l.text))].map((text) => ({ text, out: fileFor(text) })).filter(({ out }) => !existsSync(out) || statSync(out).size < 1000);
+  // A recording that does not read (a run that died while writing it) counts as missing.
+  const usable = (file) => { try { return readWav(file).samples.length > 0; } catch { return false; } };
+  const missing = [...new Set(lines.map((l) => l.text))].map((text) => ({ text, out: fileFor(text) })).filter(({ out, text }) => {
+    if (usable(out)) return false;
+    if (hasWords(text)) return true;
+    writeWav(out, new Float32Array(Math.round(Math.max(0.6, estimateSeconds(text)) * 24000)), 24000); // "...": a silence, and nothing to ask a voice for
+    return false;
+  });
   // Google counts requests (ten a day on the free tier), so it reads the script in as few takes as
   // possible. The computer's own voice has no such limit and is more exact line by line.
   const takes = ['gemini-api', 'openrouter'].includes(tts.name) ? planTakes(missing) : missing.map((l) => [l]);
@@ -65,7 +73,7 @@ export async function record({ sb, design, scratch, env = process.env, speakFn =
       const take = takes[next++];
       const r = await speakTake({ lines: take, speakFn, backend: tts.name, voice: cast.voice, style: cast.style, model: tts.model, env });
       requests += r.requests;
-      r.results.forEach((x, i) => { if (x.ok) fresh++; else wrong.set(take[i].text, x.stderr); usd += x.estimatedUsd ?? 0; if (x.warning) warnings.push(`"${take[i].text}": ${x.warning}`); });
+      r.results.forEach((x, i) => { if (x.ok) fresh++; else wrong.set(take[i].text, x.stderr); usd += x.estimatedUsd ?? 0; if (x.warning) warnings.push(`"${take[i].text}"${take.length > 1 ? ` and the ${take.length - 1} lines after it` : ''}: ${x.warning}`); });
     }
   };
   await Promise.all(Array.from({ length: VOICE_LANES }, work));
@@ -202,13 +210,18 @@ export async function render({ sb, design, cwd, base, voice, music, out, scratch
     narration: timeline.lines.filter((l) => voice[l.key]?.file).map((l) => ({ t: l.t0, ...readWav(voice[l.key].file) })),
   });
   mkdirSync(scratch, { recursive: true }); mkdirSync(dirname(resolve(out)), { recursive: true });
-  const wav = join(scratch, 'mix.wav'); writeWav(wav, mix.samples, RATE);
+  // named after this run: a second render of the same video must not write into the first one's files
+  const wav = join(scratch, `mix-${process.pid}.wav`); writeWav(wav, mix.samples, RATE);
 
   // Pass 2: the same performance again, drawn.
   // into a scratch file first: a render that fails half way must not eat the last good video
-  const part = join(scratch, 'movie.mp4');
-  await encode({ frames: pages(timeline, stage), total, out: part, audio: wav, fps: FPS, width, ffmpeg: ff.bin, onProgress });
-  copyFileSync(part, resolve(out)); rmSync(part);
+  const part = join(scratch, `movie-${process.pid}.mp4`);
+  try { await encode({ frames: pages(timeline, stage), total, out: part, audio: wav, fps: FPS, width, ffmpeg: ff.bin, onProgress }); } finally { rmSync(wav, { force: true }); }
+  try { copyFileSync(part, resolve(out)); } catch (e) {
+    if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+    throw new Error(`${resolve(out)} cannot be replaced, most likely because a player has it open. Close it and render again, or take the finished video from ${part}`);
+  }
+  rmSync(part);
   const srt = join(dirname(resolve(out)), `${basename(out, extname(out))}.srt`);
   // the last version's subtitles must not play over a film that no longer says anything
   if (timeline.captions.length) writeFileSync(srt, toSrt(timeline.captions)); else rmSync(srt, { force: true });

@@ -38,8 +38,9 @@ export function readWav(pathOrBuffer) {
       if (!fmt) throw new Error('WAV has a data chunk before its fmt chunk');
       // A server that streams a WAV cannot know the length when it writes the header, so it leaves
       // 0 or 0xFFFFFFFF there. The bytes that actually arrived are the only trustworthy length.
-      const left = buf.length - body;
-      return { sampleRate: fmt.sampleRate, channels: fmt.channels, samples: downmix(buf.subarray(body, body + (size === 0 || size > left ? left : size)), fmt) };
+      const left = buf.length - body, known = size > 0 && size < 0x7ffff000;
+      if (known && left < size * 0.98) throw new Error(`the audio stops early: ${left} of ${size} bytes`);
+      return { sampleRate: fmt.sampleRate, channels: fmt.channels, samples: downmix(buf.subarray(body, body + (known ? Math.min(size, left) : left)), fmt) };
     }
     at = body + size + (size & 1);
   }

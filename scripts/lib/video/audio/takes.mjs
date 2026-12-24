@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import { removeBreaths, speechRegions, tightenPauses } from './align.mjs';
-import { estimateSeconds } from './text.mjs';
+import { estimateSeconds, hasWords, wordCount } from './text.mjs';
 import { speak } from './tts.mjs';
 import { readWav, trimSilence, writeWav } from './wav.mjs';
 
@@ -11,15 +11,14 @@ import { readWav, trimSilence, writeWav } from './wav.mjs';
 const SURE = 0.35; // how much worse the runner-up has to be
 export const TAKE_WORDS = 170; // a default video fits in one take; much longer and the delivery drifts
 const PAUSE = '\n\n<long pause>\n\n';
-const words = (s) => s.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
 
 export function planTakes(lines, limit = TAKE_WORDS) {
   const takes = []; let n = Infinity;
-  for (const l of lines) { const w = words(l.text); if (n + w > limit) { takes.push([]); n = 0; } takes.at(-1).push(l); n += w; }
+  for (const l of lines) { const w = wordCount(l.text); if (n + w > limit) { takes.push([]); n = 0; } takes.at(-1).push(l); n += w; }
   return takes;
 }
 
-const sentences = (t) => t.replace(/([.!?…]["'”’)]*)\s+/g, '$1\n').split('\n').filter((x) => /[\p{L}\p{N}]/u.test(x.replace(/<[^>]*>/g, '')));
+const sentences = (t) => t.replace(/([.!?…]["'”’)]*)\s+/g, '$1\n').split('\n').filter(hasWords);
 
 // Which silences are the ones between lines? A dry narrator pauses about as long between two
 // sentences of one line, so length alone cannot tell. The stretches of speech are dealt out to the
@@ -74,7 +73,7 @@ export function polish(text, samples, sampleRate) {
 // A long pause inside a line sounds just like the one between two lines, so it is a place to cut as
 // well. The pieces are put back together with a pause of our own, always the same length.
 const LONG = 1.2;
-export const piecesOf = (lines) => lines.flatMap(({ text }, line) => text.split(/\s*<long pause>\s*/i).filter((t) => words(t)).map((t) => ({ line, text: t })));
+export const piecesOf = (lines) => lines.flatMap(({ text }, line) => text.split(/\s*<long pause>\s*/i).filter(hasWords).map((t) => ({ line, text: t })));
 function join(clips, sampleRate) {
   const gap = Math.round(LONG * sampleRate), out = new Float32Array(clips.reduce((n, c) => n + c.length + gap, -gap)); let at = 0;
   for (const c of clips) { out.set(c, at); at += c.length + gap; }

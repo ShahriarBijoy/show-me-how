@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { planTakes, speakTake, splitTake } from '../scripts/lib/video/audio/takes.mjs';
@@ -105,4 +105,30 @@ test('a refused take fails every line in it, once, and leaves no file behind', a
   const dir = scratch(); let n = 0;
   const r = await record({ sb: board(LINES), design, scratch: dir, env, speakFn: async () => { n++; return { ok: false, stderr: 'no' }; } });
   assert.equal(n, 1); assert.equal(r.failed.length, 5); assert.equal(existsSync(join(dir, 'voice')) && readdirSync(join(dir, 'voice')).length, 0);
+});
+
+test('a line with no words in it is a silence: no request, no crash, and the others still fit in one take', async () => {
+  for (const quiet of ['<sigh>', '<long pause>', '...', '?!', '🤦', '<sigh> <long pause> ...']) {
+    const speakFn = narrator(), r = await record({ sb: board([LINES[0], quiet, LINES[1], LINES[2]]), design, scratch: scratch(), env, speakFn });
+    assert.deepEqual([r.requests, r.failed.length], [1, 0], quiet);
+    assert.deepEqual(speakFn.calls, [[LINES[0], LINES[1], LINES[2]]], quiet);
+    const v = Object.values(r.voice); assert.ok(v[1].seconds >= 0.6 && v[1].seconds < 2.5, `${quiet}: ${v[1].seconds} s`); assert.equal(heard(v[2].file), LINES[1]);
+  }
+  const only = await record({ sb: board(['...']), design, scratch: scratch(), env, speakFn: narrator() }); assert.equal(only.requests, 0);
+  const inside = narrator(); await record({ sb: board([`${LINES[0]} <long pause> ...`, LINES[1]]), design, scratch: scratch(), env, speakFn: inside }); assert.deepEqual(inside.calls, [[LINES[0], LINES[1]]]);
+});
+
+test('a recording cut short by a crash is made again instead of being used', async () => {
+  const dir = scratch(), first = await record({ sb: board(LINES), design, scratch: dir, env, speakFn: narrator() }), { file, seconds } = Object.values(first.voice)[0];
+  for (const broken of [readFileSync(file).subarray(0, 4000), Buffer.alloc(3000, 65), Buffer.alloc(0)]) {
+    writeFileSync(file, broken);
+    const speakFn = narrator(), r = await record({ sb: board(LINES), design, scratch: dir, env, speakFn });
+    assert.deepEqual(speakFn.calls, [[LINES[0]]]); assert.ok(Math.abs(Object.values(r.voice)[0].seconds - seconds) < 0.1);
+  }
+});
+
+test('text without spaces between words takes the time it takes to say it', () => {
+  const said = { '缓存很快，但是它返回了错误的页面。': [2.5, 5], 'キャッシュは速いですが、間違ったページを返しました。': [2.5, 6], 'แคชเร็วมาก แต่ส่งหน้าผิดกลับมา': [2.5, 6], 'The cache was fast. It was also wrong.': [2.8, 4] };
+  for (const [text, [least, most]] of Object.entries(said)) { const s = estimateSeconds(text); assert.ok(s > least && s < most, `${text}: ${s} s`); }
+  assert.equal(planTakes(Array.from({ length: 4 }, () => ({ text: '缓存很快，但是它返回了错误的页面。'.repeat(12) }))).length, 4, 'and a take has the same size in every language');
 });

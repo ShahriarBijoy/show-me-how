@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { buildGeminiTtsRequest, detectTts, parseGeminiTtsResponse, resolveTtsModel, speak } from '../scripts/lib/video/audio/tts.mjs';
 import { toSay, toSsml } from '../scripts/lib/video/audio/system-voice.mjs';
 import { encodeWav, readWav } from '../scripts/lib/video/audio/wav.mjs';
+import { plainText } from '../scripts/lib/video/audio/text.mjs';
 
 const none = () => false;
 const all = () => true;
@@ -250,4 +251,28 @@ test('system failures come back as stderr, and markup in the text cannot reach t
   assert.match((await speak({ backend: 'system', text: '<sigh>', out: outFile(), platform: 'win32', run, env: {} })).stderr, /nothing to say/);
   assert.equal(toSsml('a <long pause> b & c'), 'a <break time="1000ms"/> b &amp; c');
   assert.equal(toSay('list[[0]] <pause> x'), 'list[ [0]] [[slnc 400]] x');
+});
+
+test('half a clip is asked for again, not kept', async () => {
+  const whole = encodeWav(speech(4), 24000), half = whole.subarray(0, Math.round(whole.length * 0.55)), fetch = fakeFetch({ json: spoken(half.toString('base64')) }, { json: spoken(whole.toString('base64')) });
+  const r = await speak(gemini({ fetch })); assert.equal(r.ok, true, r.stderr); assert.equal(fetch.calls.length, 2); assert.ok(r.seconds > 3.8);
+  const never = await speak(gemini({ fetch: fakeFetch({ json: spoken(half.toString('base64')) }) })); assert.equal(never.ok, false); assert.match(never.stderr, /stops early/);
+});
+
+// word for word what Google answers to a wrong key: status 400, and a list around the object
+test('a wrong Google key says so in one line', async () => {
+  const text = JSON.stringify([{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com', metadata: { service: 'generativelanguage.googleapis.com' } }] } }], null, 2);
+  const fetch = fakeFetch({ status: 400, text }), r = await speak(gemini({ fetch }));
+  assert.equal(r.stderr, 'HTTP 400: API key not valid. Please pass a valid API key. — check GEMINI_API_KEY'); assert.equal(fetch.calls.length, 1, 'asking again would not help');
+});
+
+test('a computer voice that cannot read the language is an error, not a silent line', async () => {
+  const run = async (tool, args, { env }) => { writeFileSync(env.SMH_TTS_OUT, encodeWav(new Float32Array(0), 22050)); return { code: 0, stdout: 'David', stderr: '' }; };
+  const r = await speak({ backend: 'system', text: '缓存很快。', out: outFile(), platform: 'win32', env: {}, run });
+  assert.equal(r.ok, false); assert.match(r.stderr, /David.*cannot read "缓存很快。"/);
+});
+
+test('a generic type in a line is not a stage direction', () => {
+  assert.equal(plainText('It returns a List<String> and a Promise<void>.'), 'It returns a List<String> and a Promise<void>.');
+  assert.equal(plainText('Well <sigh>, fine. <short pause> Next.'), 'Well, fine. Next.');
 });

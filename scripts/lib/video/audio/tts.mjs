@@ -238,6 +238,7 @@ export async function speak({ backend, text, voice = '', style = '', model = '',
     } else if (backend === 'system') {
       // Tones name a Google voice; the OS has never heard of it and should pick its own.
       clip = trimmed(await systemSpeech({ text, voice: isGoogleVoice(voice) ? '' : voice, platform, env, run }));
+      if (!clip.samples.some((v) => Math.abs(v) > 0.001)) throw new Error(`this computer's voice${clip.voice ? ` (${clip.voice})` : ''} cannot read "${plainText(text)}"; it may not know the language`);
     } else {
       const id = resolveTtsModel(backend, model);
       clip = await apiSpeech({ backend, text, voice, style, model: id, env, fetch, timeoutMs }, sleep);

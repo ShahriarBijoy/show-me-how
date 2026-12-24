@@ -58,9 +58,10 @@ test('readWav handles 24-bit, 32-bit float, extensible headers and odd-sized chu
   assert.deepEqual([...readWav(wavOf({ format: 3, bits: 32, data: f32, extensible: true })).samples], [0.25, -0.75]);
 });
 
-test('readWav uses the bytes that arrived when a streamed header gives a useless data size', () => {
+test('readWav uses the bytes that arrived when a streamed header gives no data size, and refuses half a file', () => {
   const data = pcm16([16384, -16384, 8192]);
-  for (const dataSize of [0, 0xffffffff, 5000]) assert.deepEqual([...readWav(wavOf({ format: 1, bits: 16, data, dataSize })).samples], [0.5, -0.5, 0.25]);
+  for (const dataSize of [0, 0xffffffff, 0x7fffffff]) assert.deepEqual([...readWav(wavOf({ format: 1, bits: 16, data, dataSize })).samples], [0.5, -0.5, 0.25]);
+  assert.throws(() => readWav(wavOf({ format: 1, bits: 16, data, dataSize: 5000 })), /stops early: 6 of 5000 bytes/);
   assert.throws(() => readWav(Buffer.from('{"error":"nope"}')), /not a WAV/);
 });
 

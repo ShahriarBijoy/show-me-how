@@ -73,7 +73,8 @@ export function lintStoryboard(sb) {
   for (const [id, rig] of Object.entries(sb.cast ?? {})) { if (rig === 'mascot') continue; try { parseRig(rig); } catch (e) { err(`cast.${id}`, e.message); } }
   if (sb.tone && !Object.hasOwn(TONES, sb.tone)) err('tone', `unknown tone "${sb.tone}".${oneOf(sb.tone, Object.keys(TONES))}`);
   if (sb.length !== undefined && !(sb.length >= 10 && sb.length <= 300)) err('length', 'is the length you are aiming for in seconds, 10..300');
-  if (sb.music && !['none', ...MUSIC_MOODS].includes(sb.music)) err('music', `unknown music "${sb.music}".${oneOf(sb.music, ['none', ...MUSIC_MOODS])}`);
+  if (sb.captions !== undefined && typeof sb.captions !== 'boolean') err('captions', 'must be true or false, without quotes');
+  if (sb.music !== undefined && sb.music !== false && !['none', ...MUSIC_MOODS].includes(sb.music)) err('music', `unknown music "${sb.music}".${oneOf(sb.music, ['none', ...MUSIC_MOODS])}`);
   if (sb.outro?.say !== undefined && typeof sb.outro.say !== 'string') err('outro.say', 'must be text in quotes');
   const cast = Object.keys(castOf(sb));
 

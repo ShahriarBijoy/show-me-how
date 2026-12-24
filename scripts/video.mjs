@@ -52,8 +52,11 @@ async function main() {
   if (cmd === 'preview') {
     // uses recordings that exist and guesses the rest, so the pictures can be checked before any TTS
     const voice = await M.recorded({ sb, design, scratch });
-    return say({ ok: true, ...(await M.preview({ sb, design, cwd, base, voice, out: resolve(opt.out), at: typeof opt.at === 'string' ? opt.at.split(',').map(Number) : null })), warnings });
+    const at = typeof opt.at === 'string' ? opt.at.split(',').map(Number) : null;
+    if (at?.some((t) => !(t >= 0))) throw new Error(`--at takes seconds, like 3.2,7 (got "${opt.at}")`);
+    return say({ ok: true, ...(await M.preview({ sb, design, cwd, base, voice, out: resolve(opt.out), at })), warnings });
   }
+  const ff = (await import('./lib/video/render.mjs')).findFfmpeg(); if (!ff.ok) throw new Error(ff.note); // before anything is recorded
   const r = await M.record({ sb, design, scratch });
   if (r.failed.length) return say({ ok: false, backend: r.tts.name, stderr: `${r.failed.length} of ${r.lines} lines could not be recorded: ${r.failed[0].stderr}`, failed: r.failed });
   const t0 = Date.now();
