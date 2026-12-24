@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
-import { removeBreaths, speechRegions, tightenPauses } from './align.mjs';
-import { estimateSeconds, hasWords, wordCount } from './text.mjs';
+import { removeBreaths, speechRegions, tightenPauses, weigh } from './align.mjs';
+import { hasWords, tokenize, wordCount } from './text.mjs';
 import { speak } from './tts.mjs';
 import { readWav, trimSilence, writeWav } from './wav.mjs';
 
@@ -8,9 +8,10 @@ import { readWav, trimSilence, writeWav } from './wav.mjs';
 // one cartoon. The script is read in one go instead, with a long pause between lines, and cut
 // apart here. It also sounds better: the narrator knows what they just said.
 
-const SURE = 0.35; // how much worse the runner-up has to be
 export const TAKE_WORDS = 170; // a default video fits in one take; much longer and the delivery drifts
-const PAUSE = '\n\n<long pause>\n\n';
+// Asked for once, the pause is often no longer than the one after a sentence. Asked for twice, most
+// voices leave two to three seconds.
+const PAUSE = '\n\n<long pause>\n\n<long pause>\n\n';
 
 export function planTakes(lines, limit = TAKE_WORDS) {
   const takes = []; let n = Infinity;
@@ -18,49 +19,89 @@ export function planTakes(lines, limit = TAKE_WORDS) {
   return takes;
 }
 
-const sentences = (t) => t.replace(/([.!?…]["'”’)]*)\s+/g, '$1\n').split('\n').filter(hasWords);
+// Which silences are the ones between lines? Length alone cannot tell: a slow narrator waits longer
+// after "Same chair." than before the next line. So every way to deal the stretches of speech out to
+// the phrases of the script is weighed: does each phrase take about as long as its words need, and is
+// each silence as long as this narrator's silences of that kind (comma, sentence, line)? How long
+// those are is learned from the take itself. The answer is a chance per cut, not a yes or no.
+// Tried on 22 takes in 9 voices (286 cuts, 2026-12): no cut above SURE was in the wrong place, and
+// about one in ten was below it, nearly all of them in the slowest voices.
+const SURE = 0.97;
+const CAUTION = 2.5; // the evidence is less independent than the sums below assume, so it counts for less
+const NONE = { comma: 0.35, sentence: 0.05 }; // how often a narrator leaves no pause there
+const STRAY = { often: 0.06, mean: Math.log(0.24), sd: 0.35 }; // a short silence in the middle of a phrase
 
-// Which silences are the ones between lines? A dry narrator pauses about as long between two
-// sentences of one line, so length alone cannot tell. The stretches of speech are dealt out to the
-// *sentences* of the script instead, in order: there are nearly as many of one as of the other, and
-// each sentence should take about as long as its words need. Short neighbours in one line are often
-// run together, so they may share a stretch. The best deal overall wins.
-// Returns [{ t0, t1 }] per line, and `sure`: whether every other cut would be clearly worse.
-export function splitTake(texts, samples, sampleRate) {
-  if (texts.length === 1) return { parts: [{ t0: 0, t1: samples.length / sampleRate }], sure: true };
-  const speech = speechRegions(samples, sampleRate, { minGap: 0.16 }).map(([t0, t1]) => ({ t0, t1 }));
-  const units = texts.flatMap((t, line) => sentences(t).map((x, k) => ({ line, opens: k === 0, guess: Math.max(0.3, estimateSeconds(x)), asked: /<(long|short) pause>/i.test(x) })));
-  const N = units.length, M = speech.length;
-  if (M < texts.length || new Set(units.map((u) => u.line)).size < texts.length) return { parts: [], sure: false };
-  const pace = speech.reduce((s, r) => s + r.t1 - r.t0, 0) / units.reduce((s, u) => s + u.guess, 0);
-  const gap = (j) => speech[j + 1].t0 - speech[j].t1; // the silence after stretch j
-  const inside = [0]; for (let j = 0; j < M - 1; j++) inside.push(inside[j] + 2.5 * Math.max(0, gap(j) - 0.3)); // a long silence in mid-sentence is unlikely
-  // sentences m..n, all of one line, spoken in stretches i..j
-  const fit = (m, n, i, j) => {
-    let guess = 0, asked = false; for (let k = m; k <= n; k++) { guess += units[k].guess; asked ||= units[k].asked; }
-    return 4 * Math.log((speech[j].t1 - speech[i].t0) / (guess * pace)) ** 2 + (asked ? 0 : inside[j] - inside[i]) + 1.3 * (n - m);
-  };
-  const cut = (m, i) => (i === 0 ? 0 : units[m].opens ? 2 * Math.max(0, 0.95 - gap(i - 1)) : 1.5 * Math.max(0, 0.45 - gap(i - 1)));
+function phrasesOf(texts) {
+  return texts.flatMap((text, line) => {
+    const out = []; let weight = 0;
+    const { tokens } = tokenize(text.replace(/[\u3001\u3002\uFF01\uFF0C\uFF1A\uFF1B\uFF1F]/g, '$& ')); // Chinese and Japanese marks have no space after them
+    tokens.forEach(({ word, strength }, i) => {
+      weight += weigh(word);
+      const after = i === tokens.length - 1 ? 'line' : strength >= 3 || /[\u3002\uFF01\uFF1F]$/.test(word) ? 'sentence' : strength || /[\u3001\uFF0C\uFF1A\uFF1B]$/.test(word) ? 'comma' : '';
+      if (after) { out.push({ line, after, weight: weight + 0.25 }); weight = 0; }
+    });
+    return out;
+  });
+}
 
-  // Cheapest way to deal it out, optionally forbidding sentence `no.n` to start at stretch `no.i`.
-  // best[n][j]: sentences up to n are done with stretch j.
-  const solve = (no) => {
-    const best = Array.from({ length: N }, () => new Float64Array(M).fill(Infinity)), from = Array.from({ length: N }, () => Array(M));
-    for (let n = 0; n < N; n++) for (let m = n; m >= 0 && units[m].line === units[n].line; m--) for (let j = 0; j < M; j++) for (let i = m ? 1 : 0; i <= (m ? j : 0); i++) {
-      if (no && no.n === m && no.i === i) continue;
-      const c = (m ? best[m - 1][i - 1] : 0) + cut(m, i) + fit(m, n, i, j);
-      if (c < best[n][j]) { best[n][j] = c; from[n][j] = [m, i]; }
+// Costs are minus the log of a chance: they add up, and the lowest is the likeliest.
+const bell = (x, [mean, sd]) => (((x - mean) / sd) ** 2 / 2 + Math.log(sd) + 0.919) / CAUTION;
+const either = (a, b) => (a > b ? either(b, a) : b === Infinity ? a : a - Math.log1p(Math.exp(a - b)));
+
+// All the ways at once: `chance(n, j)` that the first n phrases are said in the first j stretches.
+function deal(phrases, spoken, gaps, habits) {
+  const N = phrases.length, M = gaps.length + 1, grid = () => Array.from({ length: N + 1 }, () => new Float64Array(M + 1).fill(Infinity));
+  const said = [0]; for (const p of phrases) said.push(said.at(-1) + p.weight);
+  const pace = spoken[M] / said[N], stray = [0]; for (const g of gaps) stray.push(stray.at(-1) + bell(g, [STRAY.mean, STRAY.sd]) - Math.log(STRAY.often) / CAUTION);
+  const before = grid(), after = grid(), steps = []; before[0][0] = after[N][M] = 0;
+  // phrases m..n-1 are said in stretches i..j-1, with a pause after them
+  for (let n = 1; n <= N; n++) for (let m = n - 1, joined = 0; m >= Math.max(0, n - 7); m--) {
+    if (m < n - 1) { if (phrases[m].after === 'line') break; joined -= Math.log(NONE[phrases[m].after]) / CAUTION; }
+    const need = (said[n] - said[m]) * pace;
+    for (let j = n === N ? M : 1; j <= (n === N ? M : M - 1); j++) for (let i = Math.max(0, j - 9); i < j; i++) {
+      if (before[m][i] === Infinity) continue;
+      const took = spoken[j] - spoken[i], cost = joined + bell(took, [need, 0.15 + 0.22 * need]) + (j - i - 1) * Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (n < N ? bell(gaps[j - 1], habits[phrases[n - 1].after]) : 0);
+      steps.push([m, i, n, j, cost]); before[n][j] = either(before[n][j], before[m][i] + cost);
     }
-    const starts = new Map();
-    if (Number.isFinite(best[N - 1][M - 1])) for (let n = N - 1, j = M - 1; n >= 0;) { const [m, i] = from[n][j]; starts.set(m, i); n = m - 1; j = i - 1; }
-    return { cost: best[N - 1][M - 1], starts };
-  };
-  const { cost, starts } = solve();
-  if (!Number.isFinite(cost)) return { parts: [], sure: false };
-  const opens = units.flatMap((u, n) => (u.opens ? [{ n, i: starts.get(n) }] : []));
-  const parts = opens.map(({ i }, k) => ({ t0: speech[i].t0, t1: speech[(opens[k + 1]?.i ?? M) - 1].t1 }));
-  const margin = Math.min(...opens.slice(1).map((o) => solve(o).cost - cost));
-  return { parts, sure: margin > SURE && cost / N < 0.85, margin, cost: cost / N };
+  }
+  for (const [m, i, n, j, cost] of steps.reverse()) after[m][i] = either(after[m][i], after[n][j] + cost);
+  return { pace, chance: (n, j) => Math.exp(before[N][M] - before[n][j] - after[n][j]) || 0 };
+}
+
+// Returns a part { t0, t1, sure } per line, in seconds, or none if there is too little speech for the script.
+export function splitTake(texts, samples, sampleRate) {
+  if (texts.length === 1) return { parts: [{ t0: 0, t1: samples.length / sampleRate, sure: true }], sure: true };
+  // Breaths, clicks and lip noise are quieter or shorter than any word.
+  const speech = speechRegions(samples, sampleRate, { minGap: 0.16, dropDb: 22 }).filter(([a, b]) => b - a >= 0.15), M = speech.length;
+  const phrases = phrasesOf(texts), ends = phrases.flatMap((p, k) => (p.after === 'line' ? [k + 1] : []));
+  if (M < texts.length || ends.length < texts.length) return { parts: [], sure: false };
+  const gaps = speech.slice(1).map(([a], k) => Math.log(a - speech[k][1])), spoken = [0]; for (const [a, b] of speech) spoken.push(spoken.at(-1) + b - a);
+  const longest = [...gaps].sort((a, b) => b - a).slice(0, texts.length - 1);
+  // where the narrator's habits are guessed to be, how far around that, and how many real pauses the guess is worth
+  let habits = { line: [longest[longest.length >> 1], 0.3, 0.5], sentence: [Math.log(0.55), 0.4, 1.5], comma: [Math.log(0.4), 0.45, 1.5] }, dealt;
+  for (let round = 0; round < 3; round++) {
+    dealt = deal(phrases, spoken, gaps, habits);
+    habits = Object.fromEntries(Object.entries(habits).map(([kind, [mean, , worth]]) => {
+      const seen = phrases.flatMap((p, k) => (p.after === kind && k < phrases.length - 1 ? gaps.map((g, j) => [g, dealt.chance(k + 1, j + 1)]) : [])), n = seen.reduce((s, [, c]) => s + c, 0);
+      const mid = (seen.reduce((s, [g, c]) => s + g * c, 0) + mean * worth) / (n + worth);
+      return [kind, [mid, Math.sqrt((seen.reduce((s, [g, c]) => s + c * (g - mid) ** 2, 0) + 4 * 0.3 ** 2) / (n + 4)), worth]];
+    }));
+  }
+  const cuts = ends.slice(0, -1).map((n) => gaps.map((_, j) => ({ j: j + 1, chance: dealt.chance(n, j + 1) })).reduce((a, b) => (b.chance > a.chance ? b : a)));
+  // The cut is made in the silence, but a word may start or end more quietly than speech was looked for above.
+  const loose = speechRegions(samples, sampleRate, { minGap: 0.16 }), around = (t) => loose.find(([a, b]) => a <= t + 0.02 && b >= t - 0.02) ?? [t, t];
+  const starts = [0, ...cuts.map((c) => c.j), M], middle = (j) => (j === 0 ? 0 : j === M ? samples.length / sampleRate : (speech[j - 1][1] + speech[j][0]) / 2);
+  // A cut in a silence much shorter than the others was only made there because there was nowhere
+  // better: a line may be missing, so the lines around it have to prove themselves.
+  const pauses = cuts.map((c) => gaps[c.j - 1]), short = [...pauses].sort((a, b) => a - b)[pauses.length >> 1] + Math.log(0.4), limit = pauses.some((g) => g < short) ? 1 : 1.7;
+  const good = (c, k) => !c || (c.chance >= SURE && pauses[k] >= short);
+  const parts = texts.map((_, k) => {
+    const from = starts[k], to = starts[k + 1]; if (to <= from) return { t0: 0, t1: 0, sure: false };
+    // a line read much faster or slower than the rest has lost words, or has somebody else's
+    const need = phrases.reduce((s, p) => s + (p.line === k ? p.weight : 0), 0) * dealt.pace, odd = Math.abs(spoken[to] - spoken[from] - need) > limit * (0.25 + 0.25 * need);
+    return { t0: Math.max(around(speech[from][0])[0], middle(from)), t1: Math.min(around(speech[to - 1][1])[1], middle(to)), sure: !odd && good(cuts[k - 1], k - 1) && good(cuts[k], k) };
+  });
+  return { parts, sure: parts.every((p) => p.sure) };
 }
 
 // No gasps, no dead air at the ends, and no pause so long that the picture freezes waiting for the
@@ -81,30 +122,34 @@ function join(clips, sampleRate) {
 }
 
 // lines: [{ text, out }] -> { requests, results }, one result per line in the shape speak() returns.
-// A take that cannot be cut with confidence is read again as two halves, and so on down to single
-// lines: a few more requests, but no line ever lands on somebody else's picture.
+// Lines that cannot be cut out with confidence are read again, together, and only those: a request
+// or two more, but no line ever lands on somebody else's picture.
 export async function speakTake({ lines, speakFn = speak, ...voice }) {
   if (lines.length === 1) {
     const [{ text, out }] = lines, r = await speakFn({ ...voice, text, out });
     if (r.ok && voice.backend !== 'system') { const { samples, sampleRate } = readWav(out); writeWav(out, polish(text, samples, sampleRate), sampleRate); }
     return { requests: 1, results: [r] };
   }
-  const file = lines[0].out.replace(/(\.wav)?$/i, `-take${lines.length}.wav`), pieces = piecesOf(lines), text = pieces.map((p) => p.text).join(PAUSE);
+  const file = lines[0].out.replace(/(\.wav)?$/i, `-take${lines.length}.wav`), pieces = piecesOf(lines), text = pieces.map((p) => p.text).join(PAUSE), results = Array(lines.length);
   let r;
   try {
     r = await speakFn({ ...voice, text, out: file });
     if (!r.ok) return { requests: 1, results: lines.map(() => r) };
-    const { samples, sampleRate } = readWav(file), { parts, sure } = splitTake(pieces.map((p) => p.text), samples, sampleRate);
-    if (sure) {
-      const clips = parts.map((p, i) => polish(pieces[i].text, samples.slice(Math.max(0, Math.round((p.t0 - 0.04) * sampleRate)), Math.round((p.t1 + 0.08) * sampleRate)), sampleRate));
-      const whole = lines.map((l, i) => join(clips.filter((_, k) => pieces[k].line === i), sampleRate));
-      whole.forEach((x, i) => writeWav(lines[i].out, x, sampleRate));
-      return { requests: 1, results: whole.map((x, i) => ({ ok: true, backend: r.backend, out: lines[i].out, seconds: x.length / sampleRate, ...(i ? {} : { estimatedUsd: r.estimatedUsd, warning: r.warning }) })) };
-    }
+    const { samples, sampleRate } = readWav(file), { parts } = splitTake(pieces.map((p) => p.text), samples, sampleRate);
+    lines.forEach(({ out }, i) => {
+      const own = pieces.flatMap((p, k) => (p.line === i ? [{ ...p, ...parts[k] }] : [])); if (!own.every((p) => p.sure)) return;
+      const x = join(own.map((p) => polish(p.text, samples.slice(Math.max(0, Math.round((p.t0 - 0.04) * sampleRate)), Math.round((p.t1 + 0.08) * sampleRate)), sampleRate)), sampleRate);
+      writeWav(out, x, sampleRate); results[i] = { ok: true, backend: r.backend, out, seconds: x.length / sampleRate };
+    });
   } finally { rmSync(file, { force: true }); }
-  const half = Math.ceil(lines.length / 2);
-  const [a, b] = [await speakTake({ ...voice, speakFn, lines: lines.slice(0, half) }), await speakTake({ ...voice, speakFn, lines: lines.slice(half) })];
-  const results = [...a.results, ...b.results];
+  const left = lines.flatMap((_, i) => (results[i] ? [] : [i])), half = Math.ceil(left.length / 2);
+  let requests = 1;
+  // nothing usable at all: a shorter take is easier to tell apart
+  for (const part of left.length < lines.length ? [left] : [left.slice(0, half), left.slice(half)]) {
+    if (!part.length) continue;
+    const again = await speakTake({ ...voice, speakFn, lines: part.map((i) => lines[i]) });
+    requests += again.requests; part.forEach((i, k) => { results[i] = again.results[k]; });
+  }
   results[0] = { ...results[0], estimatedUsd: (results[0].estimatedUsd ?? 0) + (r.estimatedUsd ?? 0) };
-  return { requests: 1 + a.requests + b.requests, results };
+  return { requests, results };
 }

@@ -38,7 +38,7 @@ const LIGHT = new Set('a an the of to in it is and or for at as be we he on by s
 // Rough speaking time of a word. Digits and initialisms are read out one by one. The constants
 // were fitted against the real word times that Windows' SAPI reports for its own voices: starts
 // land about 50 ms off on average, against 480 ms for an even spread.
-function weigh(word) {
+export function weigh(word) {
   const core = word.replace(/[^\p{L}\p{N}]/gu, '');
   if (!core) return 0.05;
   const digits = (core.match(/\p{N}/gu) ?? []).length;

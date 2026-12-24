@@ -69,6 +69,14 @@ export function missingLetters({ sb, design, cwd, env = process.env }) {
   return [`text: ${basename(fontOf(design, cwd))} cannot write ${[...all].slice(0, 12).join(' ')}${all.size > 12 ? ` and ${all.size - 12} more` : ''}, so they are left out of the picture. Write it another way, or set "labels:" under "## Font" in show-me-how.md to the path of a .ttf or .otf that has them (a Noto font, for example)`];
 }
 
+// A clip far off the pace of the others has words missing, or words that are not its own. Nobody reads
+// along while a video is made, so it is named.
+function oddOnes(lines, voice) {
+  const said = [...new Map(lines.filter((l) => voice[l.key] && hasWords(l.text)).map((l) => [l.text, { ...voice[l.key], text: l.text, usual: estimateSeconds(l.text) }])).values()];
+  const pace = said.map((l) => l.seconds / l.usual).sort((a, b) => a - b)[said.length >> 1], off = ({ seconds, usual }) => Math.abs(seconds - usual * pace) > 1.5 && (seconds > usual * pace * 1.9 || seconds < usual * pace * 0.5);
+  return said.length < 3 ? [] : said.filter(off).map((l) => `"${l.text}" takes ${l.seconds.toFixed(1)} s, but at the pace of the other lines it should take ${(l.usual * pace).toFixed(1)} s: listen to ${l.file}, and delete it to have it read again`);
+}
+
 // Records every spoken line into one file per line, named by its content: editing one joke
 // re-records one line. Returns { voice: { key: { seconds, words, file } }, ... }.
 export async function record({ sb, design, scratch, env = process.env, speakFn = speak }) {
@@ -104,7 +112,7 @@ export async function record({ sb, design, scratch, env = process.env, speakFn =
     const file = fileFor(text), { samples, sampleRate } = readWav(file);
     voice[key] = { file, seconds: samples.length / sampleRate, words: alignWords(text, samples, sampleRate) };
   }
-  return { tts, cast, voice, failed, warnings, recorded: fresh, requests, lines: lines.length, usd };
+  return { tts, cast, voice, failed, warnings: [...warnings, ...oddOnes(lines, voice)], recorded: fresh, requests, lines: lines.length, usd };
 }
 
 // The recordings that already exist for this exact storyboard; makes no new ones.
