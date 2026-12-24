@@ -11,33 +11,25 @@ const hasPair = (args, flag, value) => args.some((a, i) => a === flag && args[i 
 
 const ready = () => ({ version: CODEX_MIN_VERSION, loggedIn: true });
 
-test('detect prefers codex when present, current and logged in', () => {
-  const r = detectBackend({ env: {}, which: (c) => c === 'codex', probe: ready });
+test('auto draws in code, whatever image models are lying around', () => {
+  const everything = { which: () => true, probe: ready, env: { GEMINI_API_KEY: 'g', OPENAI_API_KEY: 'o', OPENROUTER_API_KEY: 'r' } };
+  for (const pinned of [undefined, 'auto', 'code']) assert.deepEqual(detectBackend({ ...everything, pinned }), { name: 'code', note: 'code (drawn by the plugin itself: free, no key, no image model)' });
+  assert.equal(detectBackend({ env: {}, which: () => { throw new Error('must not look'); } }).name, 'code');
+});
+
+test('a pinned codex is used when present, current and logged in', () => {
+  const r = detectBackend({ pinned: 'codex', env: {}, which: (c) => c === 'codex', probe: ready });
   assert.equal(r.name, 'codex');
   assert.match(r.note, /subscription/i);
   assert.ok(r.note.includes(CODEX_MIN_VERSION));
 });
 
-test('detect falls back to manual with an install hint when codex is missing', () => {
-  const r = detectBackend({ env: {}, which: () => false, probe: () => { throw new Error('must not probe'); } });
-  assert.equal(r.name, 'manual');
-  assert.match(r.note, /codex not found/);
-  assert.match(r.note, /npm i -g @openai\/codex/);
-  assert.match(r.note, /paid ChatGPT plan/i);
+test('a pinned codex that is missing says how to install it, without probing', () => {
+  assert.throws(() => detectBackend({ pinned: 'codex', env: {}, which: () => false, probe: () => { throw new Error('must not probe'); } }), /not found.*npm i -g @openai\/codex.*paid ChatGPT plan/is);
 });
 
-test('detect falls back to manual when codex is installed but not logged in', () => {
-  const r = detectBackend({ env: {}, which: () => true, probe: () => ({ version: CODEX_MIN_VERSION, loggedIn: false }) });
-  assert.equal(r.name, 'manual');
-  assert.match(r.note, /codex found but/);
-  assert.match(r.note, /codex login/);
-});
-
-test('detect falls back to manual when codex is too old', () => {
-  const r = detectBackend({ env: {}, which: () => true, probe: () => ({ version: '0.120.3', loggedIn: true }) });
-  assert.equal(r.name, 'manual');
-  assert.match(r.note, /0\.120\.3 is too old/);
-  assert.match(r.note, /@openai\/codex@latest/);
+test('a pinned codex that is too old says how to update it', () => {
+  assert.throws(() => detectBackend({ pinned: 'codex', env: {}, which: () => true, probe: () => ({ version: '0.120.3', loggedIn: true }) }), /0\.120\.3 is too old.*@openai\/codex@latest/s);
 });
 
 test('codexProblems: newer versions pass, missing version fails', () => {
@@ -243,9 +235,12 @@ test('defaultRun gives the child a closed stdin so a CLI that reads stdin cannot
   assert.match(r.stdout, /EOF after 0 bytes/);
 });
 
-test('backend.mjs CLI detect prints codex or manual note', () => {
-  const out = execFileSync(process.execPath, ['scripts/backend.mjs', 'detect']).toString();
-  assert.match(out, /^backend: (codex \d+\.\d+\.\d+ \(ChatGPT subscription\)|manual \(codex (not found|found but)[^\n]*)\n$/);
+test('backend.mjs CLI detect prints the code note, and generate says who draws instead', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'smh-')), cli = resolve('scripts/backend.mjs');
+  assert.equal(execFileSync(process.execPath, [cli, 'detect', '--cwd', dir]).toString(), 'backend: code (drawn by the plugin itself: free, no key, no image model)\n');
+  writeFileSync(join(dir, 'p.txt'), 'x');
+  const r = JSON.parse(execFileSync(process.execPath, [cli, 'generate', '--prompt-file', join(dir, 'p.txt'), '--out', join(dir, 'a.png'), '--cwd', dir]).toString());
+  assert.equal(r.ok, false); assert.match(r.stderr, /scripts\/panels\.mjs/);
 });
 
 // Helper: run the generate CLI in a temp cwd carrying the given show-me-how.md, returning parsed JSON.
@@ -330,30 +325,14 @@ test('buildCodexArgs sandboxes codex to the output folder, not the repo root', (
 
 const noCodex = { env: {}, which: () => false, probe: () => { throw new Error('must not probe'); } };
 
-test('auto: codex wins over API keys when it is ready', () => {
-  const r = detectBackend({ which: (c) => c === 'codex', probe: ready, env: { GEMINI_API_KEY: 'g', OPENAI_API_KEY: 'o' } });
-  assert.equal(r.name, 'codex');
+test('a pinned gemini-api says its model and price', () => {
+  assert.match(detectBackend({ ...noCodex, pinned: 'gemini-api', env: { GEMINI_API_KEY: 'g' } }).note, /gemini-api \(gemini-3\.1-flash-image, ~\$0\.07\/panel\)/);
 });
 
-test('auto: GEMINI_API_KEY beats OPENAI_API_KEY when codex is absent', () => {
-  const r = detectBackend({ ...noCodex, env: { GEMINI_API_KEY: 'g', OPENAI_API_KEY: 'o' } });
-  assert.equal(r.name, 'gemini-api');
-  assert.match(r.note, /gemini-api \(gemini-3\.1-flash-image, ~\$0\.07\/panel\)/);
-});
-
-test('auto: OPENAI_API_KEY alone picks openai-api with the configured model and quality', () => {
-  const r = detectBackend({ ...noCodex, env: { OPENAI_API_KEY: 'o' }, model: 'gpt-image-1-mini', quality: 'low' });
+test('a pinned openai-api uses the configured model and quality', () => {
+  const r = detectBackend({ ...noCodex, pinned: 'openai-api', env: { OPENAI_API_KEY: 'o' }, model: 'gpt-image-1-mini', quality: 'low' });
   assert.equal(r.name, 'openai-api');
   assert.match(r.note, /openai-api \(gpt-image-1-mini low, ~\$0\.01\/panel\)/);
-});
-
-test('auto: nothing available lists what each candidate needs and points at /init', () => {
-  const r = detectBackend({ ...noCodex, env: {} });
-  assert.equal(r.name, 'manual');
-  assert.match(r.note, /codex not found/);
-  assert.match(r.note, /GEMINI_API_KEY not set/);
-  assert.match(r.note, /OPENAI_API_KEY not set/);
-  assert.match(r.note, /\/show-me-how:init/);
 });
 
 test('pinned API backend without its key throws naming the variable', () => {
@@ -406,16 +385,12 @@ test('backend.mjs CLI generate with a pinned gemini-api backend and no key repor
   assert.match(result.stderr, /GEMINI_API_KEY is not set/);
 });
 
-test('auto: OPENROUTER_API_KEY is the last resort before manual, and any vendor/model id is accepted for it', () => {
-  const r = detectBackend({ ...noCodex, env: { OPENAI_API_KEY: 'o', OPENROUTER_API_KEY: 'r' } });
-  assert.equal(r.name, 'openai-api');
-  const o = detectBackend({ ...noCodex, env: { OPENROUTER_API_KEY: 'r' } });
-  assert.equal(o.name, 'openrouter');
-  assert.match(o.note, /openrouter \(google\/gemini-3\.1-flash-image, ~\$0\.07\/panel\)/);
+test('a pinned openrouter accepts any vendor/model id', () => {
+  const pin = { ...noCodex, pinned: 'openrouter', env: { OPENROUTER_API_KEY: 'r' } };
+  assert.match(detectBackend(pin).note, /openrouter \(google\/gemini-3\.1-flash-image, ~\$0\.07\/panel\)/);
   assert.equal(resolveModel('openrouter', 'bytedance-seed/seedream-5-0-lite'), 'bytedance-seed/seedream-5-0-lite');
-  assert.match(detectBackend({ ...noCodex, env: { OPENROUTER_API_KEY: 'r' }, model: 'bytedance-seed/seedream-5-0-lite' }).note, /seedream-5-0-lite, cost reported after each panel\)/);
-  assert.throws(() => detectBackend({ ...noCodex, env: { OPENROUTER_API_KEY: 'r' }, model: 'gpt-image-2' }), /image_model "gpt-image-2" is not an openrouter model id \(expected vendor\/model/);
-  assert.match(detectBackend({ ...noCodex, env: {} }).note, /OPENROUTER_API_KEY not set/);
+  assert.match(detectBackend({ ...pin, model: 'bytedance-seed/seedream-5-0-lite' }).note, /seedream-5-0-lite, cost reported after each panel\)/);
+  assert.throws(() => detectBackend({ ...pin, model: 'gpt-image-2' }), /image_model "gpt-image-2" is not an openrouter model id \(expected vendor\/model/);
 });
 
 test('generate dispatches to openrouter and prefers the real usage cost over the estimate', async () => {
@@ -429,19 +404,6 @@ test('generate dispatches to openrouter and prefers the real usage cost over the
 
 // Inside Codex's default sandbox the network is off and `codex` is stripped from PATH, so a nested
 // generate can never work and "codex not found" sends the user to reinstall something they have.
-test('detect names the Codex sandbox when running inside it without codex on PATH', () => {
-  const r = detectBackend({ which: () => false, probe: () => { throw new Error('must not probe'); }, env: { CODEX_SANDBOX_NETWORK_DISABLED: '1' } });
-  assert.equal(r.name, 'manual');
-  assert.match(r.note, /Codex sandbox/i);
-  assert.match(r.note, /image_gen|approve|network/i);
-  assert.doesNotMatch(r.note, /npm i -g @openai\/codex/);
-});
-
-test('detect outside the sandbox keeps the plain install hint', () => {
-  const r = detectBackend({ which: () => false, probe: () => { throw new Error('must not probe'); }, env: {} });
-  assert.match(r.note, /codex not found/);
-});
-
 // Pinning codex normally fails loudly, but inside Codex's own sandbox the pin cannot be satisfied by
 // any config change and the skill can still draw with the harness's native image tool, so the run
 // must continue instead of stopping at step 0.2.
@@ -455,4 +417,10 @@ test('pinned codex inside the Codex sandbox reports the sandbox instead of throw
 
 test('pinned codex outside the sandbox still throws when codex is missing', () => {
   assert.throws(() => detectBackend({ pinned: 'codex', which: () => false, env: {} }), /pins backend: codex but/);
+});
+
+test('the key saved for the voice draws no paid pictures unless gemini-api is pinned', () => {
+  const detect = (backend) => { const dir = mkdtempSync(join(tmpdir(), 'smh-')); if (backend) writeFileSync(join(dir, 'show-me-how.md'), `## Output\nbackend: ${backend}\n`); const { GEMINI_API_KEY, GOOGLE_API_KEY, ...env } = process.env; return execFileSync(process.execPath, [resolve('scripts/backend.mjs'), 'detect', '--cwd', dir], { env: { ...env, SHOW_ME_HOW_GEMINI_KEY: 'k' }, encoding: 'utf8' }); };
+  assert.match(detect(), /^backend: code/); assert.match(detect('auto'), /^backend: code/);
+  assert.match(detect('gemini-api'), /^backend: gemini-api/); assert.doesNotMatch(detect('gemini-api'), /no key|not set|missing/i);
 });

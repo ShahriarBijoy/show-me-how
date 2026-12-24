@@ -12,7 +12,7 @@ const col = (ctx, name) => (name === 'ink' ? '#111111' : ctx.colors[name] ?? '#1
 const PANEL = { x0: 62, x1: 1858, y0: 56, y1: 892 };
 
 // Moves a w*h block so it stays inside the panel and clear of blocks already placed this frame.
-function place(ctx, x, y, w, h) {
+function place(ctx, x, y, w, h, said) {
   x = clamp(x, PANEL.x0 + w / 2 + 10, PANEL.x1 - w / 2 - 10); y = clamp(y, PANEL.y0 + h / 2 + 10, PANEL.y1 - h / 2 - 10);
   for (let tries = 0; tries < 8; tries++) {
     const hit = ctx.placed.find((r) => Math.abs(r.x - x) < (r.w + w) / 2 + 12 && Math.abs(r.y - y) < (r.h + h) / 2 + 8);
@@ -20,9 +20,23 @@ function place(ctx, x, y, w, h) {
     const up = hit.y - (hit.h + h) / 2 - 14;
     if (up - h / 2 > PANEL.y0) y = up; else { y = hit.y + (hit.h + h) / 2 + 14; }
   }
-  ctx.placed.push({ x, y, w, h });
+  ctx.placed.push({ x, y, w, h, ...said });
   return [x, y];
 }
+
+// A still has no next moment in which the mascot has walked on, so there a label climbs over whoever
+// stands in its place. (In a film it would hop up and down as somebody walks past.)
+function clearOf(ctx, ref, x, y, w, h) {
+  if (!ctx.world.still) return y;
+  const bodies = ctx.world.bodies().filter((b) => b.id !== ref);
+  for (let tries = 0; tries < 5; tries++) {
+    const hit = bodies.find((b) => overlap(b, { x, y, w, h }) > 0.12 * w * h), up = hit && hit.y - hit.h / 2 - h / 2 - 18;
+    if (!hit || up - h / 2 < PANEL.y0 + 10) return y;
+    y = up;
+  }
+  return y;
+}
+export const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2)) * Math.max(0, Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2));
 
 const star = (x, y, r, rot, n = 5, inner = 0.45) => 'M' + Array.from({ length: n * 2 }, (_, i) => { const a = rot + (i * Math.PI) / n - Math.PI / 2, q = i % 2 ? r * inner : r; return `${fmt(x + Math.cos(a) * q)} ${fmt(y + Math.sin(a) * q)}`; }).join('L') + 'Z';
 
@@ -57,10 +71,11 @@ export const FX = {
       const { pen, text } = ctx, m = text.measure(f.text, { size: 60, maxWidth: 520, maxLines: 3 });
       const w = Math.max(130, m.width + 78), h = m.height + 56;
       const side = q.x > STAGE.W * 0.6 ? -1 : 1;
-      const [x, y] = place(ctx, q.x + side * (w / 2 + 40), gy(q.y + q.h) - h / 2 - 40, w, h);
+      const held = q.actor?.holding; // whatever is held overhead is where the bubble would be, so it goes beside it
+      const [x, y] = place(ctx, q.x + side * (w / 2 + (held ? held.w / 2 + 34 : 40)), gy(q.y + q.h) - h / 2 - 40, w, h);
       const s = ease.back(clamp(age / 0.22)) * (age > f.life - 0.12 ? clamp((f.life - age) / 0.12) : 1);
       if (s <= 0.02) return '';
-      const hx = q.x + side * 80, hy = gy(q.y + q.h) + 16;
+      const hx = q.x + side * (held ? 104 : 80), hy = gy(q.y + q.h) + (held ? 74 : 16);
       const dx = hx - x, dy = hy - y;
       let g = '';
       if (f.thought) { g += pen.ellipse(dx * 0.92, dy * 0.92, 9, 9) + pen.ellipse(dx * 0.76, dy * 0.8, 15, 13); }
@@ -78,7 +93,7 @@ export const FX = {
       const size = 150, m = text.measure(f.text, { size, maxWidth: 900, maxLines: 2 });
       let [x, y] = q ? [q.x + 90, gy(q.y + q.h) - 40] : [(f.x ?? 0.5) * STAGE.W, f.y !== undefined ? gy(f.y * STAGE.H) : 330];
       const rx = m.width / 2 + 120, ry = m.height / 2 + 84;
-      [x, y] = place(ctx, x, y, rx * 2.25, ry * 2.2);
+      [x, y] = place(ctx, x, y, rx * 2.25, ry * 2.2, { text: f.text, on: f.ref, burst: true });
       const s = ease.back(clamp(age / 0.16)) * (age > f.life - 0.15 ? clamp((f.life - age) / 0.15) : 1);
       if (s <= 0.02) return '';
       const c = col(ctx, f.color), wob = Math.sin(age * 40) * 3 * Math.max(0, 1 - age * 3);
@@ -89,9 +104,10 @@ export const FX = {
     life: 999, layer: 'over',
     draw(f, age, ctx) {
       const q = ctx.world.where(f.ref); if (!q || q.prop?.hidden || q.actor?.hidden) return '';
+      const held = q.actor?.holding; if (held && !held.hidden && f.side !== 'left' && f.side !== 'right') q.h = Math.max(q.h, held.y + held.h - q.y); // above what is carried, not across it
       const { pen, text } = ctx, c = col(ctx, f.color), m = text.measure(f.text, { size: 58, maxWidth: 420, maxLines: 2 });
       const b = bracket(q, f.side); if (f.side === 'left') b.x -= m.width / 2 - 70; if (f.side === 'right') b.x += m.width / 2 - 70;
-      const [x, y] = place(ctx, b.x, b.y, m.width + 16, m.height + 6);
+      const [x, y] = place(ctx, b.x, clearOf(ctx, f.ref, b.x, b.y, m.width + 16, m.height + 6), m.width + 16, m.height + 6, { text: f.text, on: f.ref });
       const p = clamp(age / 0.3), out = f.life - age < 0.15 ? (f.life - age) / 0.15 : 1;
       const dx = b.tx - x, dy = b.ty - y, d = Math.hypot(dx, dy) || 1;
       // start the arrow where the straight line leaves the text block
@@ -113,7 +129,7 @@ export const FX = {
       const head = [[ex - 34 * Math.cos(an - 0.5), ey - 34 * Math.sin(an - 0.5)], [ex, ey], [ex - 34 * Math.cos(an + 0.5), ey - 34 * Math.sin(an + 0.5)]];
       const [mx, my] = at(0.5);
       let lab = '';
-      if (f.text) { const m = text.measure(f.text, { size: 54, maxWidth: 460 }); const [lx, ly] = place(ctx, mx, my - 44, m.width + 10, m.height); lab = text.draw(f.text, { x: lx, y: ly, size: m.size, maxWidth: 460, fill: c, weight: 1.6, halo: 7, haloColor: ctx.paper, opacity: clamp(age * 3 - 0.6) }); }
+      if (f.text) { const m = text.measure(f.text, { size: 54, maxWidth: 460 }); const [lx, ly] = place(ctx, mx, my - 44, m.width + 10, m.height, { text: f.text }); lab = text.draw(f.text, { x: lx, y: ly, size: m.size, maxWidth: 460, fill: c, weight: 1.6, halo: 7, haloColor: ctx.paper, opacity: clamp(age * 3 - 0.6) }); }
       return `<g opacity="${out.toFixed(2)}">${pen.curve(pts, { stroke: c, width: 8 })}${pen.poly(head, { stroke: c, width: 8 })}${lab}</g>`;
     },
   },

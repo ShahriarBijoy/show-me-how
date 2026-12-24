@@ -8,8 +8,8 @@ import * as manual from './backends/manual.mjs';
 
 export { defaultWhich, defaultRun, defaultProbe, codexProblems, buildCodexArgs, insideCodexSandbox, CODEX_MIN_VERSION, CODEX_INSTALL_HINT, CODEX_SANDBOX_HINT } from './backends/codex.mjs';
 
-// Detection order for `backend: auto`. Subscription first (no per-image charge), then the APIs.
-export const ORDER = ['codex', 'gemini-api', 'openai-api', 'openrouter'];
+// `auto` means the plugin draws the panels itself (scripts/panels.mjs). An image model is used only
+// when show-me-how.md pins one of these.
 export const BACKENDS = { codex, 'gemini-api': gemini, 'openai-api': openai, openrouter, manual };
 
 // Single source of truth for model ids and rough cost. Gemini: list price per 1K image.
@@ -70,43 +70,37 @@ function apiNote(backend, modelId, quality) {
 }
 
 export const NOTES = {
+  code: 'code (drawn by the plugin itself: free, no key, no image model)',
   codex: 'codex (ChatGPT subscription)',
   manual: 'manual (no image CLI found: prompts will be written to files for you to run)',
 };
 
-function known(name) { return name === 'auto' || name in BACKENDS; }
+function known(name) { return ['auto', 'code'].includes(name) || name in BACKENDS; }
 
 export function detectBackend({ pinned = 'auto', model = '', quality = 'medium', env = process.env, which = codex.defaultWhich, probe = codex.defaultProbe } = {}) {
-  if (!known(pinned)) throw new Error(`Unknown backend "${pinned}". Use auto | ${Object.keys(BACKENDS).join(' | ')}`);
+  if (!known(pinned)) throw new Error(`Unknown backend "${pinned}". Use auto | code | ${Object.keys(BACKENDS).join(' | ')}`);
+  if (pinned === 'auto' || pinned === 'code') return { name: 'code', note: NOTES.code };
   if (pinned === 'manual') return { name: 'manual', note: 'manual (pinned in show-me-how.md)' };
   const finish = (name, d) => {
     if (!(name in MODELS)) return { name, note: d.note };
     const id = resolveModel(name, model);
     return { name, note: apiNote(name, id, quality), model: id };
   };
-  if (pinned !== 'auto') {
-    const d = BACKENDS[pinned].detect({ which, probe, env });
-    // A pin normally fails loudly: the user chose a backend and it is not usable, so they must fix
-    // config or environment. Inside the Codex sandbox there is nothing to fix -- the harness itself
-    // hides codex -- and the skill can still draw with the harness's native image tool, so report
-    // the same sandbox note the auto path prints and let the run continue.
-    if (!d.ready && d.sandboxed) return { name: 'manual', note: `manual (codex pinned in show-me-how.md, but ${d.note}). Run /show-me-how:init to set up automatic images.` };
-    if (!d.ready) throw new Error(`show-me-how.md pins backend: ${pinned} but ${d.problems.join('; ')}`);
-    return finish(pinned, d);
-  }
-  const reasons = [];
-  for (const name of ORDER) {
-    const d = BACKENDS[name].detect({ which, probe, env });
-    if (d.ready) return finish(name, d);
-    reasons.push(d.note);
-  }
-  return { name: 'manual', note: `manual (${reasons.join('; ')}). Run /show-me-how:init to set up automatic images.` };
+  const d = BACKENDS[pinned].detect({ which, probe, env });
+  // A pin normally fails loudly: the user chose a backend and it is not usable, so they must fix
+  // config or environment. Inside the Codex sandbox there is nothing to fix -- the harness itself
+  // hides codex -- and the skill can still draw with the harness's native image tool, so report
+  // that and let the run continue.
+  if (!d.ready && d.sandboxed) return { name: 'manual', note: `manual (codex pinned in show-me-how.md, but ${d.note})` };
+  if (!d.ready) throw new Error(`show-me-how.md pins backend: ${pinned} but ${d.problems.join('; ')}`);
+  return finish(pinned, d);
 }
 
 export async function generate({ backend, prompt, refs = [], out, cwd = process.cwd(), run, codexModel = '', codexReasoning = 'low', imageModel = '', imageApiQuality = 'medium', env = process.env, fetch }) {
   out = resolve(cwd, out);
   mkdirSync(dirname(out), { recursive: true });
   const b = BACKENDS[backend];
+  if (backend === 'code') return { ok: false, backend, out, stderr: 'no image model is pinned; storybook panels are drawn by scripts/panels.mjs' };
   if (!b) throw new Error(`Unknown backend ${backend}`);
   if (backend in MODELS) {
     const model = resolveModel(backend, imageModel);

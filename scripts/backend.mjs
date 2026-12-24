@@ -12,6 +12,9 @@ for (let i = 0; i < rest.length; i++) {
 const cwd = opt.cwd || process.cwd();
 const design = loadDesign(cwd);
 
+// The key saved with /plugin configure is for the free voice. It pays for images only if images were asked for.
+if (design.output.backend === 'gemini-api' && process.env.SHOW_ME_HOW_GEMINI_KEY) process.env.GEMINI_API_KEY ??= process.env.SHOW_ME_HOW_GEMINI_KEY;
+
 const detectOpts = { pinned: design.output.backend, model: design.output.imageModel, quality: design.output.imageApiQuality };
 
 if (cmd === 'detect') {

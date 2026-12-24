@@ -106,7 +106,7 @@ Marks (`label`, `arrow`, `cross`, `check`) stay until the scene ends or `clear`.
 
 - body: `blob round box tall drop ghost cloud`
 - colour: `#rrggbb` (dark bodies get white eyes; light ones get an outline)
-- `one-eye`; `treads`, `wheels` or `no-legs`; `claws`; one of `antenna ears horns tuft`
+- `one-eye`; `treads`, `wheels` or `no-legs`; `claws`; any of `antenna ears horns tuft`
 
 "a squat grey robot on tank treads, one big round lens for an eye, claw arms" -> `"box #8A8F98 one-eye treads claws antenna"`. Give side characters a colour or shape that cannot be confused with the mascot.
 
@@ -115,4 +115,4 @@ A body gives the silhouette and the legs the height: `treads` and `wheels` sit l
 ## Your own drawings
 
 - `{ "is": "custom", "w": 260, "h": 200, "shapes": [ { "d": "M-130 0L0 -200L130 0Z", "fill": "paper", "stroke": "ink" } ] }` for a thing the catalog lacks. Origin is the bottom middle, y is negative upwards, and everything comes out 1.3x bigger than the numbers say. Outlines only, few strokes. `set` can swap its `shapes`.
-- `{ "is": "image", "src": "<file next to the storyboard>", "w": 420, "h": 300 }` puts a picture on the stage; white paper becomes transparent. Only worth it for a set piece no prop can stand in for. If you have an image backend you can draw one with `node "$PLUGIN/scripts/backend.mjs" generate` and the rules in `skills/illustrate/references/style-dna.md`: one object, thin black outline, white background, no mascot, no text.
+- `{ "is": "image", "src": "<file next to the storyboard>", "w": 420, "h": 300 }` puts a picture on the stage; white paper becomes transparent. Only worth it for a set piece no prop can stand in for. Only when `show-me-how.md` pins an image model can you make one, with `node "$PLUGIN/scripts/backend.mjs" generate` and the rules in `$PLUGIN/skills/illustrate/references/style-dna.md`: one object, thin black outline, white background, no mascot, no text.

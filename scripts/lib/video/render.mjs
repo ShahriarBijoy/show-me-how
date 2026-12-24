@@ -66,6 +66,12 @@ export async function encode({ frames, total, out, audio, fps, width = 1920, ffm
 
 export async function still(svg, out, width = 960) { await raster(svg, width).png().toFile(out); return out; }
 
+// One finished panel; the format follows the file name.
+export async function picture(svg, out, { width = 1600, quality = 80 } = {}) {
+  const img = raster(svg, width);
+  await (/\.png$/i.test(out) ? img.png({ palette: true, quality }) : img.webp({ quality })).toFile(out);
+}
+
 // Contact sheet: the whole video at a glance, for the author's review pass.
 export async function contactSheet(shots, out, { cols = 4, width = 480 } = {}) {
   const h = Math.round((width * 9) / 16), rows = Math.ceil(shots.length / cols), gap = 8;

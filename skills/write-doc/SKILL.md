@@ -11,7 +11,7 @@ Never run `git commit`, `git add`, or any other write-doc step that commits. Thi
 ## 1. Resolve input, in order
 
 1. `$ARGUMENTS` is an existing file -> read it. TOPIC = its H1, or the filename if it has none.
-2. `$ARGUMENTS` is an existing folder -> read its README/index if present, and list its files. TOPIC = the folder name.
+2. `$ARGUMENTS` is an existing folder -> read its README/index if present, list its files, then read the ones that do the work, at most 12: entry points first, no tests, no generated files. TOPIC = the folder name.
 3. `$ARGUMENTS` is free text -> treat it as a topic and grep the repo like `/show-me-how:explain` step 1, at most 8 files.
 4. `$ARGUMENTS` is empty -> run `git log -20 --stat`. Pick the most recent coherent set of commits (same feature words in the subjects); read the files those commits changed. TOPIC = the feature words from those subjects. Tell the user which commits you picked, by hash and subject, before continuing.
 
@@ -37,4 +37,4 @@ MAX_IMAGES: 8
 
 ## 4. Report
 
-After illustrate finishes, print the doc path (`DIR/<slug>.md`) and a 3-line summary of what it covers. Illustrate already suggests the `.show-me-how/` gitignore line; do not repeat it, and never edit `.gitignore`. Do not commit anything, and do not tell the user to commit it for them — leave that to them.
+After illustrate finishes, print the doc path (`DIR/<slug>.md`) and a 3-line summary of what it covers. Never edit `.gitignore`. Do not commit anything, and do not tell the user to commit it for them — leave that to them.
