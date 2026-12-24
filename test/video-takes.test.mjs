@@ -153,6 +153,22 @@ test('a line that was not said, or was run into the next one, never lends its fi
   }
 });
 
+test('words that are not in the script never end up in a line', () => {
+  for (const [name, after] of [['before the first line', -1], ['in the middle', 1], ['after the last line', 4]]) for (const [before, behind] of [[1.5, 0.6], [0.6, 1.5], [2.3, 0.6]]) {
+    let t = 0; const own = [], voices = [], say = (seconds) => { voices.push([t, seconds]); t += seconds; };
+    const extra = () => { if (t) t += before; say(2.6); };
+    if (after < 0) { extra(); t += behind; }
+    LINES.forEach((text, i) => {
+      if (i && i !== after + 1) t += 1.5;
+      const t0 = t; text.split(/(?<=[.!?])\s+/).forEach((s, k) => { if (k) t += 0.6; say(estimateSeconds(s)); }); own.push({ t0, t1: t });
+      if (i === after) { extra(); t += behind; }
+    });
+    const x = new Float32Array(Math.round((t + 0.2) * RATE)); for (const [a, seconds] of voices) x.set(hum(seconds, 200), Math.round(a * RATE));
+    const { parts } = splitTake(LINES, x, RATE);
+    parts.forEach((p, i) => assert.ok(!p.sure || (Math.abs(p.t0 - own[i].t0) < 0.05 && Math.abs(p.t1 - own[i].t1) < 0.05), `${name}, ${before} s before and ${behind} s behind it: line ${i} is trusted with ${p.t0.toFixed(2)}-${p.t1.toFixed(2)}, not ${own[i]?.t0.toFixed(2)}-${own[i]?.t1.toFixed(2)}`));
+  }
+});
+
 test('a last word said very quietly is not cut off', () => {
   const texts = ['For six hours, the shop sold a sofa.', 'Everyone was very happy, except accounting.', 'So now the note has an expiry date.'];
   for (const db of [18, 22, 24, 27, 30]) {

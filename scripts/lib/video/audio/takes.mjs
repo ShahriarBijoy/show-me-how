@@ -25,11 +25,13 @@ export function planTakes(lines, limit = TAKE_WORDS) {
 // each silence as long as this narrator's silences of that kind (comma, sentence, line)? How long
 // those are is learned from the take itself. The answer is a chance per cut, not a yes or no.
 // Tried on 26 takes in 9 voices (364 lines, 2026-12): no line it kept was cut in the wrong place, and
-// it asked for one line in five again, most of them in the slowest voices.
+// it asked for one line in four again, most of them in the slowest voices.
 const SURE = 0.97;
 const CAUTION = 2.5; // the evidence is less independent than the sums below assume, so it counts for less
 const NONE = { comma: 0.35, sentence: 0.05 }; // how often a narrator leaves no pause there
 const MISTAKE = 2.5; // what it costs to believe that a line was not said, or was run into the next one
+const EXTRA = 5; // the same for speech between two lines that is not in the script
+const ANY = { speech: [Math.log(1.5), 0.8], pause: [Math.log(0.9), 0.7] }; // how long that takes, and the pauses around it
 const HOPELESS = 12; // a step this unlikely is not worth following
 const MOST = 16; // phrases said in one go, or silences in one phrase, at most
 const STRAY = { often: 0.06, mean: Math.log(0.24), sd: 0.35 }; // a short silence in the middle of a phrase
@@ -56,8 +58,15 @@ function deal(phrases, spoken, gaps, habits) {
   const N = phrases.length, M = gaps.length + 1, grid = () => Array.from({ length: N + 1 }, () => new Float64Array(M + 1).fill(Infinity));
   const said = [0]; for (const p of phrases) said.push(said.at(-1) + p.weight);
   const pace = spoken[M] / said[N], stray = [0]; for (const g of gaps) stray.push(stray.at(-1) + bell(g, [STRAY.mean, STRAY.sd]) - Math.log(STRAY.often) / CAUTION);
-  const before = grid(), after = grid(), steps = []; before[0][0] = after[N][M] = 0;
-  const step = (m, i, n, j, cost) => { if (cost > HOPELESS || before[m][i] === Infinity) return; steps.push(m, i, n, j, cost); before[n][j] = either(before[n][j], before[m][i] + cost); };
+  // The grids have two rows for every line end: where phrase n stops, and where the next one starts.
+  // They differ only when the narrator said something in between that is not in the script.
+  const before = grid(), after = grid(), ready = grid(), rest = grid(), steps = []; before[0][0] = rest[N][M] = 0;
+  const step = (m, i, n, j, cost) => { if (cost > HOPELESS || ready[m][i] === Infinity) return; steps.push(m, i, n, j, cost); before[n][j] = either(before[n][j], ready[m][i] + cost); };
+  const loose = (i, j) => { const took = spoken[j] - spoken[i]; return EXTRA + bell(Math.log(took), ANY.speech) + Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (j < M ? bell(gaps[j - 1], ANY.pause) : 0); };
+  const open = (n) => n === 0 || phrases[n - 1].after === 'line', extras = Array.from({ length: M }, (_, i) => Array.from({ length: M + 1 }, (_, j) => (j > i && j - i <= MOST ? loose(i, j) : Infinity)));
+  const pass = (n) => { for (let j = 0; j <= M; j++) { ready[n][j] = before[n][j]; if (open(n)) for (let i = Math.max(0, j - MOST); i < j; i++) if (extras[i][j] < HOPELESS) ready[n][j] = either(ready[n][j], before[n][i] + extras[i][j]); } };
+  const back = (n) => { for (let i = 0; i <= M; i++) { after[n][i] = rest[n][i]; if (open(n)) for (let j = i + 1; j <= Math.min(M, i + MOST); j++) if (extras[i][j] < HOPELESS) after[n][i] = either(after[n][i], rest[n][j] + extras[i][j]); } };
+  pass(0);
   for (let n = 1; n <= N; n++) {
     const closes = phrases[n - 1].after === 'line';
     // a line that was not said at all
@@ -72,9 +81,11 @@ function deal(phrases, spoken, gaps, habits) {
         step(m, i, n, j, joined + bell(took, [need, 0.15 + 0.22 * need]) + (j - i - 1) * Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (j < M ? bell(gaps[j - 1], habits[phrases[n - 1].after]) : 0));
       }
     }
+    pass(n);
   }
-  for (let k = steps.length - 5; k >= 0; k -= 5) { const m = steps[k], i = steps[k + 1]; after[m][i] = either(after[m][i], after[steps[k + 2]][steps[k + 3]] + steps[k + 4]); }
-  return { pace, chance: (n, j) => Math.exp(before[N][M] - before[n][j] - after[n][j]) || 0 };
+  back(N);
+  for (let k = steps.length - 5, at = N; k >= 0; k -= 5) { const m = steps[k], i = steps[k + 1], n = steps[k + 2]; while (at > n) back(--at); rest[m][i] = either(rest[m][i], after[n][steps[k + 3]] + steps[k + 4]); }
+  return { pace, chance: (n, j) => Math.exp(ready[N][M] - before[n][j] - rest[n][j]) || 0 }; // stops there, and goes on there
 }
 
 // Returns a part { t0, t1, sure } per line, in seconds, or none if there is too little speech for the script.
@@ -108,7 +119,7 @@ export function splitTake(texts, samples, sampleRate) {
   // A cut in a silence much shorter than the others was only made there because there was nowhere
   // better: a line may be missing, so the lines around it have to prove themselves.
   const pauses = cuts.map((c) => gaps[c.j - 1]), short = [...pauses].sort((a, b) => a - b)[pauses.length >> 1] + Math.log(0.4), limit = pauses.some((g) => g < short) ? 1 : 1.7;
-  const good = (c, k) => !c || (c.chance >= SURE && pauses[k] >= short);
+  const good = (c, k) => (c ? c.chance >= SURE && pauses[k] >= short : dealt.chance(k < 0 ? 0 : phrases.length, k < 0 ? 0 : M) >= SURE);
   const parts = texts.map((_, k) => {
     const from = starts[k], to = starts[k + 1]; if (to <= from) return { t0: 0, t1: 0, sure: false };
     // a line read much faster or slower than the rest has lost words, or has somebody else's
