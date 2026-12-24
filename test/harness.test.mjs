@@ -66,6 +66,17 @@ test('the key Claude Code keeps reaches a session as one plain line, and nothing
   assert.equal(written({ CLAUDE_PLUGIN_OPTION_GEMINI_API_KEY: 'a', GEMINI_API_KEY: 'b' }), '', 'the one in the environment wins');
 });
 
+test('the file that carries the key is for its owner only', { skip: process.platform === 'win32' && 'Windows has no such modes; the profile folder is private there' }, () => {
+  const script = fileURLToPath(new URL('scripts/session-env.mjs', root)), dir = mkdtempSync(join(tmpdir(), 'smh-env-'));
+  writeFileSync(join(dir, 'open'), 'export A=1\n', { mode: 0o644 });
+  for (const name of ['open', 'new']) {
+    const { GEMINI_API_KEY, ...clean } = process.env, file = join(dir, name);
+    assert.equal(spawnSync(process.execPath, [script], { env: { ...clean, CLAUDE_ENV_FILE: file, CLAUDE_PLUGIN_OPTION_GEMINI_API_KEY: 'AIzaFake' } }).status, 0);
+    assert.equal(statSync(file).mode & 0o777, 0o600, name);
+  }
+  assert.match(readFileSync(join(dir, 'open'), 'utf8'), /^export A=1\nexport GEMINI/, 'what other hooks wrote stays');
+});
+
 test('release-please bumps the codex manifest too', () => {
   const cfg = JSON.parse(readFileSync(new URL('release-please-config.json', root)));
   const paths = cfg.packages['.']['extra-files'].map((f) => f.path);
