@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/ShahriarBijoy/show-me-how/compare/v0.7.0...v0.7.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **video:** reliable voice cuts, better captions and a livelier narrator ([#14](https://github.com/ShahriarBijoy/show-me-how/issues/14)) ([7c3d5f3](https://github.com/ShahriarBijoy/show-me-how/commit/7c3d5f31aa18da04ee8244e3a8bad9b064ba297e))
+
 ## [0.7.0](https://github.com/ShahriarBijoy/show-me-how/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
