@@ -137,10 +137,33 @@ export function compileTimeline(sb, voice) {
   return { title: sb.title, seconds: t, scenes, lines, captions, hushes: scenes.flatMap((s) => s.hushes), notes };
 }
 
-// Splits a line into caption-sized pieces: one sentence at a time, long sentences into even parts
-// (so nobody ends up reading "a yacht." alone), preferring to break after a comma. Each piece is
-// timed by its own words. Long captions are exactly the wall of text this plugin exists to avoid.
+// Splits a line into caption-sized pieces: one sentence at a time, long sentences between phrases
+// (nobody ends up reading "five hundred and" or "a yacht." alone). Each piece is timed by its own
+// words. Long captions are exactly the wall of text this plugin exists to avoid.
 const CAPTION = 46;
+const NUMBER = /^[\d.,]*\d|^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|million|billion)(-|s?\b)/i;
+const LITTLE = /^(an?|the|of|to|in|on|at|by|for|from|with|into|and|or|but|so|if|as|than|that|which|who|is|are|was|were|be|has|had|have|does|do|did|will|can|not|no|its?|their|his|her|our|your|my|every|very)$/i;
+const CLAUSE = /^(and|or|but|so|because|that|which|who|when|while|where|if|until|before|after|since|is|are|was|were|has|had|will|can)$/i;
+const PHRASE = /^(for|with|to|from|in|on|at|by|into|than|as|about|without|like)$/i;
+// How much it hurts to break a caption after word i.
+function seam(words, i) {
+  const [z, a, b, c] = [-1, 0, 1, 2].map((k) => words[i + k]?.word ?? ''), num = (w) => NUMBER.test(w), and = (w) => /^and$/i.test(w);
+  if (/[,\u2013\u2014]["')]*$/.test(a)) return 0;
+  if ((num(a) && (num(b) || (and(b) && num(c)))) || (and(a) && num(z) && num(b))) return 9; // "five hundred / and sixty"
+  if (LITTLE.test(a)) return 6; // "the / price"
+  return CLAUSE.test(b) ? 1 : PHRASE.test(b) ? 2 : num(a) ? 8 : 4; // "sixty / times"
+}
+// The cheapest way to break a sentence up: at good seams, into pieces of about the same length.
+function phrases(words, length) {
+  const goal = length(words) / Math.ceil(length(words) / CAPTION), best = [{ cost: 0 }];
+  for (let n = 1; n <= words.length; n++) for (let m = 0; m < n; m++) {
+    const piece = words.slice(m, n), l = length(piece), whole = n - m === words.length;
+    const cost = best[m].cost + 1.2 + 2 * (l / goal - 1) ** 2 + 0.5 * Math.max(0, l - CAPTION) + (l > CAPTION + 6 ? 50 + l : 0) + (n - m < 3 && !whole ? 5 : 0) + (n < words.length ? seam(words, n - 1) : 0);
+    if (!(cost >= best[n]?.cost)) best[n] = { cost, m };
+  }
+  const out = []; for (let n = words.length; n > 0; n = best[n].m) out.unshift(words.slice(best[n].m, n));
+  return out;
+}
 export function captionChunks(line) {
   const sentences = [[]];
   for (const w of line.words ?? []) { sentences.at(-1).push(w); if (/[.!?:;]["')]*$/.test(w.word)) sentences.push([]); }
@@ -159,15 +182,7 @@ export function captionChunks(line) {
       out.push({ t0: line.t0 + ws[from].t0, t1: line.t0 + w.t1 + 0.35, text: ws.slice(0, i + 1).map((q) => q.word).join(' '), full }); from = i + 1;
     });
   };
-  for (const s of joined) {
-    const parts = Math.ceil(length(s) / CAPTION), goal = length(s) / parts; let cur = [], left = parts;
-    s.forEach((w, i) => {
-      cur.push(w);
-      const n = length(cur), next = s[i + 1]; if (!next || left <= 1) return;
-      if (n >= goal || (/,$/.test(w.word) && n > goal * 0.6) || n + next.word.length / 2 > goal) { push(cur); cur = []; left--; }
-    });
-    if (cur.length) push(cur);
-  }
+  for (const s of joined) for (const p of length(s) > CAPTION ? phrases(s, length) : [s]) push(p);
   // hold each caption until the next one so the strip does not flicker between them
   out.forEach((c, i) => { const n = out[i + 1]; if (n) c.t1 = n.full === c.full || n.t0 - c.t1 < 0.5 ? n.t0 : c.t1; });
   return out;
