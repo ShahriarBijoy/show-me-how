@@ -414,3 +414,9 @@ test('what the narrator says over a black card is on the card, unless the card s
   assert.ok(letters(at('Somebody finally read the manual.', true)) > letters(at('Somebody finally read the manual.', false)));
   assert.equal(letters(at('One outage later.', true)), letters(at('One outage later.', false)));
 });
+
+test('a label on a tinted panel has an edge in the colour of the panel, not a white glow', () => {
+  const shot = (tint) => { const tl = compileTimeline(board([{ do: [{ act: 'label', text: 'here', on: 'box' }] }], { tint }), {}); return [...pages(tl, { ...stage(), only: new Set([30]) })].filter(Boolean)[0]; };
+  const edge = (svg) => /<path d="[^"]*" [^>]*fill="([^"]+)" stroke="\1" stroke-width="14\.?0?"/.exec(svg)?.[1];
+  assert.equal(edge(shot()), '#ffffff'); const [, wash] = /height="940" fill="([^"]+)"/.exec(shot('warn')); assert.notEqual(wash, '#ffffff'); assert.equal(edge(shot('warn')), wash);
+});

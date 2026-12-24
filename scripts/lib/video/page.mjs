@@ -67,7 +67,7 @@ export function* pages(timeline, { rigs, lead, text, colors, fps = 30, defaults,
       if (sc.kind === 'card') body = intertitle(sc, t, { text, boil });
       else {
         const note = sc.place ? placeRect(sc.place, text, opt.corner) : null;
-        const { stage, screen } = world.draw(note);
+        const { stage, screen } = world.draw(note, tint ? mix(tint, 0.1) : PAPER);
         let extra = '';
         if (sc.kind === 'title') extra = titleText(sc, t, { text, colors });
         if (sc.kind === 'end') extra = endText(sc, t, { text, colors, boil });

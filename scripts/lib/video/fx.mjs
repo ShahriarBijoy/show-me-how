@@ -98,7 +98,7 @@ export const FX = {
       const k = Math.min(Math.abs((m.width / 2 + 14) / (dx || 1e-6)), Math.abs((m.height / 2 + 4) / (dy || 1e-6)));
       const sx = x + dx * Math.min(k, 0.8), sy = y + dy * Math.min(k, 0.8);
       const long = d * (1 - Math.min(k, 0.8));
-      return `<g opacity="${(p * out).toFixed(2)}">${long > 26 ? pen.arrow(sx, sy, lerp(sx, b.tx, p), lerp(sy, b.ty, p), { stroke: c, width: 5, head: 20 }) : ''}${text.draw(f.text, { x, y, size: m.size, maxWidth: 420, maxLines: 2, fill: c, weight: 1.6, halo: 7 })}</g>`;
+      return `<g opacity="${(p * out).toFixed(2)}">${long > 26 ? pen.arrow(sx, sy, lerp(sx, b.tx, p), lerp(sy, b.ty, p), { stroke: c, width: 5, head: 20 }) : ''}${text.draw(f.text, { x, y, size: m.size, maxWidth: 420, maxLines: 2, fill: c, weight: 1.6, halo: 7, haloColor: ctx.paper })}</g>`;
     },
   },
   arrow: {
@@ -113,7 +113,7 @@ export const FX = {
       const head = [[ex - 34 * Math.cos(an - 0.5), ey - 34 * Math.sin(an - 0.5)], [ex, ey], [ex - 34 * Math.cos(an + 0.5), ey - 34 * Math.sin(an + 0.5)]];
       const [mx, my] = at(0.5);
       let lab = '';
-      if (f.text) { const m = text.measure(f.text, { size: 54, maxWidth: 460 }); const [lx, ly] = place(ctx, mx, my - 44, m.width + 10, m.height); lab = text.draw(f.text, { x: lx, y: ly, size: m.size, maxWidth: 460, fill: c, weight: 1.6, halo: 7, opacity: clamp(age * 3 - 0.6) }); }
+      if (f.text) { const m = text.measure(f.text, { size: 54, maxWidth: 460 }); const [lx, ly] = place(ctx, mx, my - 44, m.width + 10, m.height); lab = text.draw(f.text, { x: lx, y: ly, size: m.size, maxWidth: 460, fill: c, weight: 1.6, halo: 7, haloColor: ctx.paper, opacity: clamp(age * 3 - 0.6) }); }
       return `<g opacity="${out.toFixed(2)}">${pen.curve(pts, { stroke: c, width: 8 })}${pen.poly(head, { stroke: c, width: 8 })}${lab}</g>`;
     },
   },

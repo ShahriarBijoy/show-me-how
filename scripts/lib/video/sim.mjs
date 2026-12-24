@@ -195,7 +195,7 @@ export class World {
   }
 
   // The picture inside the panel, without frame or captions.
-  draw(avoid) {
+  draw(avoid, paper = '#ffffff') {
     const { t, colors, text } = this, boil = Math.floor(t * 7);
     const items = [];
     for (const o of this.props.values()) if (!o.hidden && !o.heldBy) items.push([o.z, () => this.drawProp(o, boil)]);
@@ -209,7 +209,7 @@ export class World {
       }]);
     }
     items.sort((p, q) => p[0] - q[0]);
-    const ctx = { colors, text, boil, world: this, placed: [] };
+    const ctx = { colors, text, boil, world: this, placed: [], paper };
     if (avoid) { const z = this.cam.zoom; ctx.placed.push({ x: this.cam.x + (avoid.x + avoid.w / 2 - 960) / z, y: this.cam.y + (avoid.y + avoid.h / 2 - 476) / z, w: avoid.w / z, h: avoid.h / z }); }
     let under = '', over = '', screen = '';
     for (const f of this.fxs) { const s = FX[f.type].draw(f, t - f.t0, { ...ctx, pen: makePen({ seed: f.id * 17 + 3, boil }) }); if (FX[f.type].layer === 'under') under += s; else if (FX[f.type].layer === 'screen') screen += s; else over += s; }
