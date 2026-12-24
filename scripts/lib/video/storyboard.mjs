@@ -156,6 +156,7 @@ export function lintStoryboard(sb) {
         if (!params.has('*')) for (const k of Object.keys(d)) if (!params.has(k)) warn(D, `${d.act} ignores "${k}"`);
         if (act === PROP_ACTS.set) knobs(D, d.who, Object.fromEntries(Object.entries(d).filter(([k]) => !['who', 'act', 'at', 'delay', 'for', 'sound'].includes(k))));
         if (d.act === 'use' && isObject(d.set) && sc.props?.[d.what]) knobs(`${D}.set`, d.what, d.set);
+        if (d.act === 'word' && wordCount(d.text) > 3) warn(D, `"${d.text}" is ${wordCount(d.text)} words in a burst that is meant for one or two; it will cover the picture. Use a label, or a "text" prop`);
         if (table === ACTOR_ACTS) {
           if (['enter', 'appear', 'peek'].includes(d.act)) unseen.delete(d.who);
           else if (unseen.has(d.who) && d.act !== 'mood') { unseen.delete(d.who); warn(D, `${d.who} is hidden, so nobody sees this "${d.act}". Bring them on first with enter, appear or peek`); }

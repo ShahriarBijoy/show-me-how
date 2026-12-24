@@ -31,6 +31,8 @@ const clean = (sb) => { const r = lintStoryboard(sb); assert.deepEqual(r.errors,
 test('rig lines describe a mascot; unknown words are refused with the options', () => {
   assert.deepEqual(parseRig('box #8A8F98 one-eye treads claws antenna'), { body: 'box', color: '#8a8f98', eyes: 1, eyeColor: '', legs: 'treads', arms: 'claws', top: 'antenna', size: 1 });
   assert.equal(parseRig('').body, 'blob');
+  assert.equal(parseRig('round ears tuft ears').top, 'ears tuft', 'a cat has both');
+  assert.ok(drawRig(parseRig('round ears tuft'), NEUTRAL, { pen: makePen() }).length > drawRig(parseRig('round ears'), NEUTRAL, { pen: makePen() }).length);
   assert.throws(() => parseRig('box wings'), /rig word "wings" is unknown.*blob round box/s);
 });
 
@@ -491,4 +493,9 @@ test('a picture that is swapped in by an act is loaded too', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'smh-swap-')); for (const [f, c] of [['a.png', '#ff0000'], ['b.png', '#0000ff']]) await sharp({ create: { width: 40, height: 40, channels: 3, background: c } }).png().toFile(join(dir, f));
   const sb = board([{ do: [{ who: 'pic', act: 'set', src: 'b.png' }] }], { props: { pic: { is: 'image', x: 0.6, src: 'a.png' } } });
   assert.deepEqual([...(await stageFor({ sb, design: structuredClone(DEFAULTS), cwd: dir, base: dir, env: {} })).images.keys()], ['a.png', 'b.png']);
+});
+
+test('hands that push stop at the edge of the thing, so its name stays readable', () => {
+  const w = perform({ props: { box: { is: 'box', x: 0.45, label: 'work' } } }, [{ who: 'mascot', act: 'push', what: 'box', to: 0.7 }]), a = w.until(w.at('push')(0.6)).actor('mascot');
+  assert.ok(Math.max(a.cur.aLx, a.cur.aRx) < 170, `${a.cur.aLx} ${a.cur.aRx}`); assert.ok(Math.max(a.cur.aLy, a.cur.aRy) < -100);
 });

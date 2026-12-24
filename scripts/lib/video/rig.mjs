@@ -48,7 +48,7 @@ export function parseRig(value) {
     if (!BODIES[r.body]) throw new Error(`rig body "${r.body}" is unknown. Use ${Object.keys(BODIES).join(' | ')}`);
     if (!LEGS.includes(r.legs)) throw new Error(`rig legs "${r.legs}" is unknown. Use ${LEGS.join(' | ')}`);
     if (!ARMS.includes(r.arms)) throw new Error(`rig arms "${r.arms}" is unknown. Use ${ARMS.join(' | ')}`);
-    if (!TOPS.includes(r.top)) throw new Error(`rig top "${r.top}" is unknown. Use ${TOPS.join(' | ')}`);
+    if (!String(r.top).split(' ').every((t) => TOPS.includes(t))) throw new Error(`rig top "${r.top}" is unknown. Use ${TOPS.join(' | ')}`);
     if (!/^#[0-9a-fA-F]{6}$/.test(r.color)) throw new Error(`rig color must be a 6-digit hex like #111111, got "${r.color}"`);
     if (r.eyeColor && !/^#[0-9a-fA-F]{6}$/.test(r.eyeColor)) throw new Error(`rig eyeColor must be a 6-digit hex, got "${r.eyeColor}"`);
     if (![1, 2].includes(r.eyes)) throw new Error(`rig eyes must be 1 or 2, got ${JSON.stringify(r.eyes)}`);
@@ -66,7 +66,7 @@ export function parseRig(value) {
     else if (word === 'legs') r.legs = 'sticks';
     else if (word === 'treads' || word === 'wheels') r.legs = word;
     else if (word === 'claws') r.arms = 'claws';
-    else if (TOPS.includes(word) && word !== 'none') r.top = word;
+    else if (TOPS.includes(word) && word !== 'none') r.top = r.top === 'none' ? word : r.top.split(' ').includes(word) ? r.top : `${r.top} ${word}`; // a cat has ears and a tuft
     else throw new Error(`rig word "${w}" is unknown. Use a body (${Object.keys(BODIES).join(' ')}), a #rrggbb colour, one-eye, treads | wheels | no-legs, claws, ${TOPS.slice(1).join(' | ')}`);
   }
   return r;
@@ -170,12 +170,12 @@ export function drawRig(rig, pose, { boil = 0, seed = 7, eyeShape = 'dot', t = 0
   const bodyD = body.flat ? `M${pts.map(([x, y]) => `${fmt(x)} ${fmt(y)}`).join('L')}Z` : smoothPath(pts, true);
   if (rig.top !== 'none') {
     const topY = Math.min(...body.pts.map((p) => p[1])) * BODY_H * (1 - (melt || 0) * 0.86);
-    const [x, y] = P(0, topY + 6);
+    const [x, y] = P(0, topY + 6), tops = rig.top.split(' ');
     const lag = pose.rot * 0.6;
-    if (rig.top === 'antenna') { const [bx, by] = P(-lag * 1.2, topY - 56); mid += stick([[x, y], P(-lag * 0.4, topY - 28), [bx, by]]) + `<circle cx="${fmt(bx)}" cy="${fmt(by)}" r="10" fill="${rig.color}"${outline || ''}/>`; }
-    if (rig.top === 'ears') for (const s of [-1, 1]) mid += `<path d="${smoothPath([P(s * 30, topY + 26), P(s * 62, topY - 30), P(s * 84, topY + 44)], true)}" fill="${rig.color}"${outline}/>`;
-    if (rig.top === 'horns') for (const s of [-1, 1]) mid += `<path d="M${[P(s * 42, topY + 26), P(s * 74, topY - 34), P(s * 78, topY + 46)].map((p) => p.map(fmt).join(' ')).join('L')}Z" fill="${rig.color}"${outline}/>`;
-    if (rig.top === 'tuft') for (const k of [-18, 0, 18]) mid += stick([P(k * 0.4, topY + 8), P(k - lag, topY - 34)], 5);
+    if (tops.includes('antenna')) { const [bx, by] = P(-lag * 1.2, topY - 56); mid += stick([[x, y], P(-lag * 0.4, topY - 28), [bx, by]]) + `<circle cx="${fmt(bx)}" cy="${fmt(by)}" r="10" fill="${rig.color}"${outline || ''}/>`; }
+    if (tops.includes('ears')) for (const s of [-1, 1]) mid += `<path d="${smoothPath([P(s * 30, topY + 26), P(s * 62, topY - 30), P(s * 84, topY + 44)], true)}" fill="${rig.color}"${outline}/>`;
+    if (tops.includes('horns')) for (const s of [-1, 1]) mid += `<path d="M${[P(s * 42, topY + 26), P(s * 74, topY - 34), P(s * 78, topY + 46)].map((p) => p.map(fmt).join(' ')).join('L')}Z" fill="${rig.color}"${outline}/>`;
+    if (tops.includes('tuft')) for (const k of [-18, 0, 18]) mid += stick([P(k * 0.4, topY + 8), P(k - lag, topY - 34)], 5);
   }
   mid += `<path d="${bodyD}" fill="${rig.color}"${outline}/>`;
 
