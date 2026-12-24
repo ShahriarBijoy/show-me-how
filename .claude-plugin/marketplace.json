@@ -4,13 +4,13 @@
     "name": "Shahriar Bijoy"
   },
   "metadata": {
-    "description": "Explain code, features and PRs with mascot-illustrated plain-language docs."
+    "description": "Explain code, features and PRs with mascot-illustrated plain-language docs and short narrated cartoons."
   },
   "plugins": [
     {
       "name": "show-me-how",
       "source": "./",
-      "description": "Explain code, features and PRs with mascot-illustrated plain-language docs. Hand-drawn style, your brand, your font.",
+      "description": "Explain code, features and PRs with mascot-illustrated plain-language docs and short narrated cartoons. Hand-drawn style, your brand, your font.",
       "version": "0.6.0",
       "author": {
         "name": "Shahriar Bijoy"
@@ -23,6 +23,8 @@
         "documentation",
         "mascot",
         "explainer",
+        "video",
+        "animation",
         "codex"
       ]
     }

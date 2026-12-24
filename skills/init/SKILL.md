@@ -55,6 +55,8 @@ Copy `$PLUGIN/templates/show-me-how.md` to `REPO/show-me-how.md` and edit in the
    - If `installDir` is non-null, ask one question: "The label font (`<font>`) has to be installed for your user on this machine, or labels will render in the system font. Copy it into `<installDir>` now? (a) Yes (b) No, I'll do it myself." On (a) run `node "$PLUGIN/scripts/font.mjs" install --design-cwd "REPO"` and show its `ok` result; if still `ok:false`, show the `hint` line. On (b) show the `hint` line and continue.
    - If `installDir` is null, show the `hint` line and continue.
 
+5. Cartoons (`/show-me-how:video`): `node "$PLUGIN/scripts/video.mjs" check --cwd "REPO"` -> one JSON line. Show its `ffmpeg` and `voice` values. If `ok:false`, ffmpeg is missing: offer to run the install command it names (ask first). If `needsKey` is true, say: "Cartoons will have text and music, but no narrator. For the narrator, get a free Gemini API key at https://aistudio.google.com/apikey (it takes a minute) and set `GEMINI_API_KEY` in the environment, then restart the agent." Both are optional here: continue either way.
+
 ## 4. Test image
 
 `<docs>` is the `docs:` folder from the show-me-how.md just written (step 2). OUTDIR = `<docs>` with any trailing slash removed, plus `/_test` (no trailing slash, matching illustrate's DIR convention).
@@ -74,10 +76,11 @@ Per illustrate step 0.3, OUTDIR is used as DIR instead of the slug-derived path.
 
 ## 5. Report
 
-Print exactly: the `show-me-how.md` path, the backend line from step 3.2, the test image path (or the pending prompt file, if generation fell back to manual), and these three next commands:
+Print exactly: the `show-me-how.md` path, the backend line from step 3.2, the test image path (or the pending prompt file, if generation fell back to manual), and these next commands:
 
 ```
 /show-me-how:explain <topic>
 /show-me-how:write-doc <path or topic>
+/show-me-how:video <topic, path or PR number>
 /show-me-how:init          (rerun any time to change show-me-how.md)
 ```

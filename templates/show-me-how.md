@@ -33,3 +33,13 @@ image_model:           # gemini-api: gemini-3.1-flash-image (default) | gemini-3
 image_api_quality: medium   # openai-api only: low | medium | high
 image_format: webp     # webp | png -- format of the finished panels (webp is ~16x smaller)
 image_quality: 80      # 1-100, lossy quality for webp; palette quality for png
+
+## Video
+tone:              # empty = ask each time | sarcastic | documentary | noir | hype | corporate | bedtime | plain
+voice:             # empty = the tone's own voice, or a Google voice name (Kore, Puck, Algenib, ...)
+tts: auto          # auto (Google's voice with a key, else text and music) | gemini-api | openrouter | silent | system (this computer's own voice)
+tts_model:         # empty = gemini-3.8-flash-tts | gemini-3.8-flash-lite-tts
+rig:               # empty = Flow. Your mascot as a puppet, in quotes: "box #8A8F98 one-eye treads claws antenna"
+                   #   body: blob round box tall drop ghost cloud - colour: #rrggbb - one-eye - treads | wheels | no-legs - claws - antenna | ears | horns | tuft
+captions: on       # on | off
+music: on          # on | off
