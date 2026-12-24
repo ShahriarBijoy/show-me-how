@@ -146,7 +146,7 @@ function serverWaitMs(res, bodyText) {
 const DAILY = /requests? per day|PerDay|daily (limit|quota)/i;
 function dailyLimit(backend, model, waitMs) {
   const lite = TTS_MODELS.find((m) => !m.default).id, hours = waitMs > 0 ? ` It resets in about ${waitMs < 5400e3 ? `${Math.ceil(waitMs / 60e3)} min` : `${Math.round(waitMs / 3600e3)} h`}.` : '';
-  return `today's free requests for ${model} are used up.${hours} Options: ${model.endsWith(lite) ? '' : `--tts-model ${lite} (same voices, its own daily limit), `}--tts silent (text on screen and music), --tts system (this computer's voice), or turn on billing for the ${KEYS[backend]} project`;
+  return `today's free requests for ${model} are used up.${hours} Options: ${model.endsWith(lite) ? '' : `--tts-model ${lite} (same voices, its own daily limit, but it needs more requests and sometimes adds words that are not in the script), `}--tts silent (text on screen and music), --tts system (this computer's voice), or turn on billing for the ${KEYS[backend]} project`;
 }
 
 const transient = (message, waitMs) => Object.assign(new Error(message), { transient: true, waitMs });
