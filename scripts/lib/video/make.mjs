@@ -210,7 +210,8 @@ export async function render({ sb, design, cwd, base, voice, music, out, scratch
   await encode({ frames: pages(timeline, stage), total, out: part, audio: wav, fps: FPS, width, ffmpeg: ff.bin, onProgress });
   copyFileSync(part, resolve(out)); rmSync(part);
   const srt = join(dirname(resolve(out)), `${basename(out, extname(out))}.srt`);
-  if (timeline.captions.length) writeFileSync(srt, toSrt(timeline.captions));
+  // the last version's subtitles must not play over a film that no longer says anything
+  if (timeline.captions.length) writeFileSync(srt, toSrt(timeline.captions)); else rmSync(srt, { force: true });
   return { out, srt: timeline.captions.length ? srt : null, seconds: Number(timeline.seconds.toFixed(2)), frames: total, bytes: statSync(out).size, sounds: cues.length, peakDb: mix.peakDb, rmsDb: mix.rmsDb, notes: [...lengthNote(sb, timeline.seconds), ...timeline.notes] };
 }
 

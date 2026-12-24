@@ -44,3 +44,11 @@ test('render writes a video with picture and sound, subtitles, and records only 
   assert.equal((await run('voice', ...at)).recorded, 1, 'the first line is reused');
   assert.equal(readdirSync(join(dir, 'scratch', 'voice')).length, 2);
 });
+
+test('a film that no longer says anything loses the subtitles of the version that did', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
+  const sb = structuredClone(SHORT); sb.scenes[0].beats = [{ do: [{ who: 'mascot', act: 'wave' }] }];
+  const { dir, at } = repo(sb); writeFileSync(join(dir, 'x.srt'), 'the last version'); writeFileSync(join(dir, 'other.srt'), 'not ours');
+  const r = await run('render', ...at, '--out', join(dir, 'x.mp4'), '--draft', '--width', '320');
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.srt, null);
+  assert.equal(existsSync(join(dir, 'x.srt')), false); assert.equal(existsSync(join(dir, 'other.srt')), true);
+});
