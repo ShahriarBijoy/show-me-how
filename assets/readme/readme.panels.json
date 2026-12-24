@@ -1,0 +1,57 @@
+{
+  "title": "The pictures in the README",
+  "cast": { "mate": "tall #C9CDD3", "pixel": "box #8A8F98 one-eye treads claws antenna" },
+  "panels": [
+    {
+      "caption": "Long docs lose the reader before the paragraph ends.",
+      "actors": { "mascot": { "x": 0.45 } },
+      "props": { "doc": { "is": "stack", "x": 0.45, "height": 1 }, "clock": { "is": "clock", "x": 0.85, "label": "page 2 of 40", "time": 11 } },
+      "do": [ { "who": "doc", "act": "fall", "on": "mascot" }, { "act": "label", "text": "the reader", "on": "mascot", "side": "left", "color": "warn" } ]
+    },
+    {
+      "caption": "A short comic instead: the teammate gets it at a glance.",
+      "actors": { "mascot": { "x": 0.2 }, "mate": { "x": 0.84, "face": "left", "mood": "starstruck" } },
+      "props": { "strip": { "is": "custom", "x": 0.3, "w": 460, "h": 150, "shapes": [
+        { "d": "M-230 0V-150H230V0Z" }, { "d": "M-115 0V-150M0 0V-150M115 0V-150", "fill": "none" },
+        { "d": "M-196 -45a24 30 0 1 1 48 0Z", "fill": "ink", "stroke": "none" }, { "d": "M-82 -45a24 30 0 1 1 48 0Z", "fill": "ink", "stroke": "none" }, { "d": "M-24 -40h20v-20h-20z", "stroke": "flow" },
+        { "d": "M20 -30a34 18 0 1 1 68 0Z", "fill": "ink", "stroke": "none" }, { "d": "M146 -45a24 30 0 1 1 48 0Z", "fill": "ink", "stroke": "none" }, { "d": "M150 -110l14 16l30 -34", "fill": "none", "stroke": "note", "width": 8 } ] } },
+      "do": [ { "who": "mascot", "act": "carry", "what": "strip", "to": 0.62 }, { "who": "mate", "act": "say", "text": "oh!" } ]
+    },
+    {
+      "caption": "It reads the code you point at and keeps one page.",
+      "actors": { "mascot": { "x": 0.36, "mood": "determined" } },
+      "props": { "src": { "is": "stack", "x": 0.14, "height": 1 }, "brief": { "is": "paper", "x": 0.42, "label": "brief", "lines": 5 } },
+      "do": [ { "who": "mascot", "act": "carry", "what": "brief", "to": 0.72 }, { "act": "label", "text": "your code", "on": "src", "side": "right", "color": "note" }, { "act": "label", "text": "200 words", "on": "brief", "side": "right", "color": "flow" } ]
+    },
+    {
+      "caption": "One beat, one panel. No padding.",
+      "actors": { "mascot": { "x": 0.62, "mood": "smug" } },
+      "props": { "a": { "is": "sticky", "x": 0.14, "y": 0.34, "label": "setup" }, "b": { "is": "sticky", "x": 0.29, "y": 0.34, "label": "action" }, "c": { "is": "sticky", "x": 0.44, "y": 0.34, "label": "twist" }, "d": { "is": "sticky", "x": 0.72, "label": "payoff" } },
+      "do": [ { "who": "mascot", "act": "grab", "what": "d" } ]
+    },
+    {
+      "caption": "Every panel is drawn in code, in about a second.",
+      "actors": { "mascot": { "x": 0.46, "mood": "determined" } },
+      "props": { "code": { "is": "card", "x": 0.19, "label": "panels.json", "lines": ["who: mascot", "act: push", "what: box"], "shown": 1 }, "box": { "is": "box", "x": 0.6, "label": "box" } },
+      "do": [ { "who": "mascot", "act": "push", "what": "box", "to": 0.88 }, { "act": "arrow", "from": "code", "to": "mascot", "color": "flow" } ]
+    },
+    {
+      "caption": "Then one file goes out to everybody.",
+      "actors": { "mascot": { "x": 0.25 } },
+      "props": { "page": { "is": "envelope", "x": 0.32, "label": ".html" }, "in": { "is": "mailbox", "x": 0.86, "label": "team", "flag": 1 } },
+      "do": [ { "who": "mascot", "act": "throw", "what": "page", "to": 0.75, "spin": 0 } ]
+    },
+    {
+      "caption": "Drawn in code, unless you pin an image model.",
+      "actors": { "mascot": { "x": 0.44, "face": "left", "mood": "smug" } },
+      "props": { "sign": { "is": "signpost", "x": 0.58, "left": "code: free", "right": "image model" }, "meter": { "is": "gauge", "x": 0.88, "label": "$", "value": 0.8 } },
+      "do": [ { "who": "mascot", "act": "walk", "to": 0.2 } ]
+    },
+    {
+      "caption": "Describe your own character once. It stars from then on.",
+      "actors": { "pixel": { "x": 0.5, "mood": "neutral" }, "mascot": { "x": 0.72, "mood": "unimpressed" } },
+      "props": { "light": { "is": "spotlight", "x": 0.5, "on": 1 } },
+      "do": [ { "who": "pixel", "act": "wave" }, { "who": "mascot", "act": "walk", "to": 0.92, "shot": 0.8 }, { "act": "label", "text": "yours", "on": "pixel", "side": "left", "color": "flow" } ]
+    }
+  ]
+}
