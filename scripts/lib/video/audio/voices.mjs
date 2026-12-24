@@ -64,11 +64,12 @@ export function isGoogleVoice(name) {
 
 // '' or 'auto' means the tone's own voice. The OS engines and non-Gemini OpenRouter models have
 // voice names of their own that we cannot list, so for those any name is passed through.
+// So is one nobody will speak with: it must not stop a silent film.
 export function resolveVoice(name = '', tone = DEFAULT_TONE, { backend = '', model = '' } = {}) {
   const wanted = String(name ?? '').trim();
   if (!wanted || wanted.toLowerCase() === 'auto') return (typeof tone === 'object' && tone ? tone : resolveTone(tone)).voice;
   const hit = VOICES.find((v) => v.name.toLowerCase() === wanted.toLowerCase());
   if (hit) return hit.name;
-  if (backend === 'system' || (backend === 'openrouter' && model && !/gemini/i.test(model))) return wanted;
+  if (backend === 'system' || backend === 'silent' || (backend === 'openrouter' && model && !/gemini/i.test(model))) return wanted;
   throw new Error(`Unknown voice "${name}". Use ${VOICES.map((v) => `${v.name} (${v.label})`).join(', ')}`);
 }

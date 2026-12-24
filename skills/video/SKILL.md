@@ -18,11 +18,11 @@ Never run `git commit`, `git push` or `gh pr comment`. This command only reads t
 
 - a tone: `sarcastic`, `documentary`, `noir`, `hype`, `corporate`, `bedtime`, `plain`
 - a length: `short` = 30 s, about 45 spoken words; default = 60 s, 90-100 words; `long` = 100 s, 150 words. Those counts include the outro and leave time for the acting. Put the seconds in the storyboard as `"length"`: the preview then says when you are off
-- `--voice <name>`, `no captions`, `no music`
+- `--voice <name>`, `no captions`, `no music`: these go in the storyboard, as `"voice": "<name>"`, `"captions": false` and `"music": "none"`
 
 What is left is the SUBJECT:
 
-1. ends in `.storyboard.json` and exists -> the user edited a storyboard: go straight to step 6 with it.
+1. ends in `.storyboard.json` and exists -> the user edited a storyboard. `BOARD` = that file, `DIR` = its folder, `SLUG` = its name without `.storyboard.json`, `SCRATCH` = `REPO/.show-me-how/SLUG-video` (the recorded lines are there). Do step 2.1 and 2.2, `lint` it as in step 4, then go to step 6.
 2. a number, `#n`, or a GitHub PR URL -> PR. `gh pr view <n> --json number,title,body,files,additions,deletions,commits,url` and `gh pr diff <n>` (over ~1500 lines: the file list and the parts of the diff that carry the idea). If `gh` is missing or signed out, say: "Run `gh auth login`, then try again." and stop. TOPIC = `pr-<n>-` plus 2-4 words for what it does (not the full title: the folder name is cut at 60 characters).
 3. an existing file or folder -> read it (folder: its README/index, then the files that matter, at most 8). TOPIC = its H1 or name.
 4. any other text -> a topic. Grep the repo for its key words (docs, then code, then commit messages) and read at most 8 files that are really about it. If there are none, or only a passing mention, it is a general topic: carry on, explain it from what you know, and say so in the final report.
@@ -32,11 +32,11 @@ What is left is the SUBJECT:
 
 1. If `$PLUGIN/node_modules/sharp` or `$PLUGIN/node_modules/opentype.js` is missing, run `npm install --silent` with cwd `$PLUGIN`.
 2. `node "$PLUGIN/scripts/video.mjs" check --cwd "REPO"` -> one JSON line.
-   - `ok:false`: ffmpeg is missing. Say "Fetching ffmpeg, once, about 80 MB", run the `install` command from the line, then check again. Still `ok:false`: show the `ffmpeg` line and stop, there is no video without it.
+   - `ok:false` with `stderr`: a setting in `show-me-how.md` is wrong. Show the message, which says what is allowed, and stop.
+   - `ok:false` with `install`: ffmpeg is missing. Say "Fetching ffmpeg, once, about 80 MB", run the `install` command from the line, then check again. Still `ok:false`: show the `ffmpeg` line and stop, there is no video without it.
    - Show the `voice` line to the user.
    - `needsKey:true`: nobody can narrate yet. Ask **one** question with your harness's question tool: "The narrator needs a Gemini API key. It is free and takes a minute." (a) **I'll get the key** (recommended): tell them to create it at https://aistudio.google.com/apikey, then in Claude Code run `/plugin configure show-me-how@show-me-how`, paste it there and start a new session (Claude Code keeps it with its own login); in any other agent set `GEMINI_API_KEY` in the environment and restart the agent. Then stop: they run the command again. (b) **Text and music, no voice**: carry on, everything below works the same, and the narrator's lines appear on screen. (c) **Always text and music**: the same, and tell them the line that stops this question: `tts: silent` under `## Video` in `show-me-how.md`. No question tool or nobody to answer: (b). Never ask for, echo or write the key itself.
    - `backend:silent` for either reason: the captions are the narration, so skip the tone's voice in the report, and keep every line under 12 words.
-   - A command error means `show-me-how.md` pins something unusable: show it and stop.
 3. Tone: the one in the arguments, else `tone` from the check line, else ask **one** question with your harness's question tool (Claude Code: `AskUserQuestion`; Codex: `request_user_input`): "Who narrates?" with Sarcastic (recommended), Nature documentary, Noir detective, Sports commentator, and mention corporate / bedtime / plain. No question tool or nobody to answer: `sarcastic`.
 4. `node "$PLUGIN/scripts/slug.mjs" "<TOPIC>"` -> `SLUG`. `node "$PLUGIN/scripts/design.mjs" "REPO"` -> `output.docs`, `mascot`, `video.rig`. `DIR` = `REPO/<output.docs>/SLUG`, `SCRATCH` = `REPO/.show-me-how/SLUG-video` (not `SLUG`: `illustrate` deletes that one), `BOARD` = `DIR/SLUG.storyboard.json`. Create both folders.
 
@@ -53,7 +53,7 @@ Write down, for yourself:
 
 Read `references/comedy.md` (how to be funny on purpose), `references/storyboard.md` (the format) and `references/example.storyboard.json` (a finished one: note how few acts each line has, and how the props carry the numbers). Do not reuse its jokes. Then print the vocabulary: `node "$PLUGIN/scripts/video.mjs" catalog`. Only acts, props, moods and sounds listed there exist.
 
-Write `BOARD`. If `design.mascot` is not Flow and `video.rig` is empty, turn the mascot's description into a rig line (see "Cast" in `references/storyboard.md`), use it as `cast.mascot`, respect its `never:` line, and suggest at the end that the user adds it as `rig:` under `## Video` in `show-me-how.md`.
+Write `BOARD`. If `design.mascot` is not Flow and `video.rig` is empty, turn the mascot's description into a rig line (see "Cast" in `references/storyboard.md`), use it as `cast.mascot`, respect its `never:` line, and suggest at the end that the user adds it under `## Video` in `show-me-how.md`: give them the whole line with the quotes, like `rig: "box #8A8F98 one-eye treads"`.
 
 Then check it: `node "$PLUGIN/scripts/video.mjs" lint --storyboard "BOARD"`. Fix every error, and every warning unless you have a reason not to. Repeat until `ok:true`.
 
@@ -86,7 +86,7 @@ Then preview once more with the same command as in step 5: it now uses the real 
 Print:
 
 1. The path to `DIR/SLUG.mp4`, its length, and the one sentence it teaches.
-2. The narrator: tone, voice, backend (without a key: "text and music; a free Gemini key adds the narrator"), and `estimatedUsd` as `~$0.0X` when it is above zero (estimated list price).
+2. The narrator: tone, voice, backend (without a key: "text and music; a free Gemini key adds the narrator"), and the cost as `~$0.0X` when it is above zero (estimated list price): add up `estimatedUsd` of every `voice` and `render` you ran, each one counts only what it recorded itself.
 3. "To change a joke, edit `SLUG.storyboard.json` and run `/show-me-how:video <that path>`; only the changed lines are recorded again."
 4. The sources you used, one per line.
 5. For a PR: this offer, without running it: "Drag the mp4 into the PR description to share it." GitHub refuses videos over 10 MB on free plans: if `bytes` is above that, render once more with `--draft --out "SCRATCH/SLUG-small.mp4"` and offer that file.

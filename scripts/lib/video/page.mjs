@@ -81,7 +81,7 @@ export function* pages(timeline, { rigs, lead, text, colors, fps = 30, defaults,
       if (prev && sc.transition === 'iris' && t < 0.7) out = t < 0.35 ? prev + iris(960, 500, 1150 * (1 - ease.in(t / 0.35))) : body + iris(960, 500, 1150 * ease.out((t - 0.35) / 0.35));
       if (prev && sc.transition === 'flash' && t < 0.3) out += `<rect width="1920" height="1080" fill="#fff" opacity="${(1 - t / 0.3).toFixed(2)}"/>`;
       if (sc.kind === 'end') out += closing(world, lead, T - t);
-      if (captions && sc.kind !== 'card' && !(sc.kind === 'end' && T - t < 0.9)) out += captionStrip(timeline.captions, frame / fps, text, sc.kind === 'end' ? `remember ${sc.text}` : '');
+      if (captions && !(sc.kind === 'end' && T - t < 0.9)) out += captionStrip(timeline.captions, frame / fps, text, sc.kind === 'end' ? { shown: `remember ${sc.text}` } : sc.kind === 'card' ? { shown: `${sc.text} ${sc.sub ?? ''}`, y: 893, size: 62, maxWidth: 1560, fill: PAPER } : {});
       yield wants(frame) ? `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><clipPath id="panel"><rect x="${P.x}" y="${P.y}" width="${P.w}" height="${P.h}"/></clipPath><rect width="1920" height="1080" fill="${PAPER}"/>${out}</svg>` : null;
     }
     if (world) cues.push(...world.sounds);
@@ -102,11 +102,11 @@ function endActs(sc, lead) {
 const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 // `shown` is what the picture already says in big letters: repeating it underneath helps nobody.
-function captionStrip(captions, t, text, shown = '') {
+function captionStrip(captions, t, text, { shown = '', y = CAPTION_Y, size = 74, maxWidth = 1720, fill } = {}) {
   const c = captions.find((q) => t >= q.t0 - 0.05 && t < q.t1);
   if (!c || (shown && plain(shown).includes(plain(c.full ?? c.text)))) return '';
-  const m = text.measure(c.full ?? c.text, { size: 74, maxWidth: 1720, maxLines: 1 });
-  return text.draw(c.text, { x: 960 - m.width / 2, y: CAPTION_Y, size: m.size, align: 'left', weight: 1.5 });
+  const m = text.measure(c.full ?? c.text, { size, maxWidth, maxLines: 1 });
+  return text.draw(c.text, { x: 960 - m.width / 2, y, size: m.size, align: 'left', weight: 1.5, fill });
 }
 
 // The note sits opposite the halftone corner; lettering on the stage keeps clear of it.
@@ -141,7 +141,7 @@ function endText(sc, t, { text, colors }) {
 // Silent-film card: the one place the page goes black, so it lands as a punchline.
 function intertitle(sc, t, { text, boil }) {
   const pen = makePen({ seed: 21, boil, ink: PAPER, width: 6 }), z = 1 + 0.02 * Math.exp(-t * 9), j = (hash(boil, 4) - 0.5) * 3;
-  const inner = pen.rect(90, 80, 1740, 920, { fill: 'none' }) + pen.rect(116, 106, 1688, 868, { fill: 'none', width: 3 }) + text.draw(sc.text, { x: 960, y: sc.sub ? 480 : 540, size: 170, maxWidth: 1460, maxLines: 3, fill: PAPER, weight: 2.2 }) + (sc.sub ? text.draw(sc.sub, { x: 960, y: 800, size: 80, maxWidth: 1300, maxLines: 2, fill: '#cccccc' }) : '');
+  const inner = pen.rect(90, 80, 1740, 920, { fill: 'none' }) + pen.rect(116, 106, 1688, 868, { fill: 'none', width: 3 }) + text.draw(sc.text, { x: 960, y: sc.sub ? 440 : 540, size: 170, maxWidth: 1460, maxLines: 3, fill: PAPER, weight: 2.2 }) + (sc.sub ? text.draw(sc.sub, { x: 960, y: 735, size: 80, maxWidth: 1300, maxLines: 2, fill: '#cccccc' }) : '');
   return `<rect width="1920" height="1080" fill="${INK}"/><g transform="translate(${fmt(960 + j)} 540) scale(${z.toFixed(4)}) translate(-960 -540)">${inner}</g>`;
 }
 

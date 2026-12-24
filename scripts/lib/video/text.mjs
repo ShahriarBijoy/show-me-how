@@ -29,6 +29,9 @@ export function makeText(file = DEFAULT_FONT_FILE) {
   const has = (ch) => font.charToGlyphIndex(ch) > 0;
   const safe = (s) => [...String(s)].map((ch) => (has(ch) ? ch : SUBSTITUTE[ch] ?? (ch === ' ' ? ' ' : ''))).join('');
 
+  // The characters of `s` that would be left out of the picture.
+  const missing = (s) => [...new Set(String(s).normalize('NFC'))].filter((ch) => !has(ch) && !(ch in SUBSTITUTE) && !/[\s\p{M}\p{Cf}]/u.test(ch));
+
   const width = (s, size) => font.getAdvanceWidth(safe(s), size);
 
   // Greedy wrap to maxWidth; a single word that is too long stays on its own line.
@@ -92,5 +95,5 @@ export function makeText(file = DEFAULT_FONT_FILE) {
     return { size, lines, width: Math.max(0, ...lines.map((l) => width(l, size))), height: lines.length * size * lineHeight };
   }
 
-  return { draw, measure, width, wrap, fit, file };
+  return { draw, measure, width, wrap, fit, missing, file };
 }

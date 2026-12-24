@@ -25,3 +25,9 @@ test('slug.mjs CLI prints topicSlug of its argument', () => {
   const out = execFileSync(process.execPath, ['scripts/slug.mjs', 'Magic-link Login!']);
   assert.equal(out.toString(), 'magic-link-login\n');
 });
+
+test('a topic without a single latin letter still gets a folder of its own', () => {
+  const a = topicSlug('Как работает кэш'), b = topicSlug('Как работает очередь');
+  assert.match(a, /^topic-[0-9a-f]{6}$/); assert.notEqual(a, b); assert.equal(a, topicSlug(' Как работает кэш '));
+  assert.equal(topicSlug('Кэш Redis'), 'redis');
+});

@@ -48,7 +48,7 @@ test('render writes a video with picture and sound, subtitles, and records only 
 test('a film that no longer says anything loses the subtitles of the version that did', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
   const sb = structuredClone(SHORT); sb.scenes[0].beats = [{ do: [{ who: 'mascot', act: 'wave' }] }];
   const { dir, at } = repo(sb); writeFileSync(join(dir, 'x.srt'), 'the last version'); writeFileSync(join(dir, 'other.srt'), 'not ours');
-  const r = await run('render', ...at, '--out', join(dir, 'x.mp4'), '--draft', '--width', '320');
+  const r = await run('render', ...at, '--out', join(dir, 'x.mp4'), '--draft', '--draft');
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.srt, null);
   assert.equal(existsSync(join(dir, 'x.srt')), false); assert.equal(existsSync(join(dir, 'other.srt')), true);
 });
@@ -65,4 +65,26 @@ test('settings that look right but are not are caught before anything is recorde
   const [off, empty, word, none, at] = await Promise.all([lint({ music: false }), lint({ music: '' }), lint({ captions: 'off' }), lint({ captions: false, music: 'none' }), (() => { const { dir, at } = repo(SHORT); return run('preview', ...at, '--out', join(dir, 's.png'), '--at', 'abc'); })()]);
   assert.equal(off.ok, true, 'music: false reads as no music'); assert.equal(none.ok, true);
   assert.match(empty.errors.join(), /unknown music/); assert.match(word.errors.join(), /captions: must be true or false/); assert.match(at.stderr, /--at takes seconds/);
+});
+
+test('a flag that does not exist is refused, not swallowed', async () => {
+  const { dir, at } = repo(SHORT);
+  for (const odd of [['--voice', 'Kore'], ['--no-captions'], ['--wdith', '3']]) { const r = await run('preview', ...at, '--out', join(dir, 's.png'), ...odd); assert.equal(r.ok, false); assert.match(r.stderr, new RegExp(`there is no ${odd[0]}\\b.*"captions": false`)); }
+});
+
+test('check finds the mistakes in show-me-how.md before anything is written', async () => {
+  const check = async (line, env = {}) => { const { dir } = repo(SHORT); writeFileSync(join(dir, 'show-me-how.md'), `## Video\n${line}\n`); const { GEMINI_API_KEY, OPENROUTER_API_KEY, SHOW_ME_HOW_GEMINI_KEY, ...clean } = process.env; return JSON.parse((await promisify(execFile)(process.execPath, [CLI, 'check', '--cwd', dir], { env: { ...clean, ...env } })).stdout); };
+  const key = { SHOW_ME_HOW_GEMINI_KEY: 'k' };
+  const [tone, rig, voice, unheard, plugin, none] = await Promise.all([check('tone: funny'), check('rig: "triangle blue"'), check('voice: Bob', key), check('voice: Bob'), check('', key), check('')]);
+  assert.match(tone.stderr, /Unknown tone "funny"/); assert.match(rig.stderr, /rig word "triangle"/); assert.match(voice.stderr, /Unknown voice "Bob"/);
+  for (const r of [tone, rig, voice]) { assert.equal(r.ok, false); assert.equal(r.install, undefined, 'install means: ffmpeg is missing'); }
+  assert.equal(unheard.stderr, undefined, 'with nobody speaking the voice does not matter');
+  assert.deepEqual([plugin.backend, plugin.needsKey, none.backend, none.needsKey], ['gemini-api', false, 'silent', true], 'the key from /plugin configure gives a narrator');
+});
+
+test('letters the font does not have are reported, not dropped in silence', async () => {
+  const lint = async (extra) => (await run('lint', ...repo({ ...SHORT, ...extra }).at)).warnings.filter((w) => /^text:/.test(w));
+  const [plain, japanese, odd, stylish] = await Promise.all([lint({ title: 'Déjà vu — “façade” → żółć, привет' }), lint({ title: 'キャッシュ' }), lint({ title: 'Ship it 🚀' }), lint({ style: 'ドライ' })]);
+  assert.deepEqual(plain, []); assert.deepEqual(stylish, [], 'the style is never drawn');
+  assert.match(japanese[0], /Caveat-Regular\.ttf cannot write キ.*labels:/); assert.match(odd[0], /cannot write 🚀,/);
 });

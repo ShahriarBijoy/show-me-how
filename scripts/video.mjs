@@ -11,6 +11,7 @@
 //   node scripts/video.mjs render  --storyboard S.json --scratch DIR --out movie.mp4 [--draft] [--cwd REPO]
 //
 // check, voice, preview and render also take --tts BACKEND and --tts-model ID, for one run only.
+// Voice, tone, music and captions are fields of the storyboard, not flags.
 import { dirname, resolve } from 'node:path';
 import { loadDesign } from './lib/design.mjs';
 
@@ -23,10 +24,16 @@ for (let i = 0; i < rest.length; i++) {
 const COMMANDS = ['check', 'catalog', 'mascot', 'lint', 'voice', 'preview', 'render'];
 if (!COMMANDS.includes(cmd)) { console.error(`usage: video.mjs ${COMMANDS.join(' | ')}  (see the top of scripts/video.mjs)`); process.exit(2); }
 
+// the key saved with /plugin configure, see session-env.mjs
+if (process.env.SHOW_ME_HOW_GEMINI_KEY) process.env.GEMINI_API_KEY = process.env.SHOW_ME_HOW_GEMINI_KEY;
+
+const FLAGS = ['cwd', 'out', 'storyboard', 'scratch', 'at', 'draft', 'tts', 'tts-model'];
 const say = (o) => console.log(JSON.stringify(o));
 const need = (...names) => { for (const n of names) if (typeof opt[n] !== 'string') throw new Error(`${cmd} needs --${n}`); };
 
 async function main() {
+  const odd = Object.keys(opt).filter((k) => !FLAGS.includes(k));
+  if (odd.length) throw new Error(`there is no --${odd.join(', --')}. Flags: ${FLAGS.map((f) => `--${f}`).join(' ')}. Voice, tone, music and captions go in the storyboard: "voice": "Kore", "tone": "noir", "music": "none", "captions": false`);
   const cwd = resolve(typeof opt.cwd === 'string' ? opt.cwd : process.cwd());
   if (cmd === 'catalog') { const { catalog } = await import('./lib/video/catalog.mjs'); process.stdout.write(catalog(words[0])); return; }
   const design = loadDesign(cwd), M = await import('./lib/video/make.mjs');
@@ -34,12 +41,13 @@ async function main() {
   if (typeof opt['tts-model'] === 'string') design.video.ttsModel = opt['tts-model'];
   if (cmd === 'check') {
     const { findFfmpeg } = await import('./lib/video/render.mjs');
-    const ff = findFfmpeg(), tts = M.pickTts(design, process.env);
+    const ff = findFfmpeg(), tts = M.pickTts(design, process.env); M.checkDesign(design, tts, cwd);
     return say({ ok: ff.ok, ffmpeg: ff.note, ...(ff.install ? { install: ff.install } : {}), voice: tts.note, backend: tts.name, needsKey: !!tts.needsKey, tone: design.video.tone || null, mascot: design.mascot.name, rig: design.video.rig || null });
   }
   if (cmd === 'mascot') { need('out'); return say({ ok: true, ...(await M.mascotSheet({ design, out: resolve(opt.out) })) }); }
   need('storyboard');
   const { sb, errors, warnings } = M.readStoryboard(resolve(opt.storyboard));
+  if (!errors.length) warnings.push(...M.missingLetters({ sb, design, cwd }));
   if (cmd === 'lint' || errors.length) return say({ ok: !errors.length, errors, warnings });
   need('scratch');
   const scratch = resolve(opt.scratch), base = dirname(resolve(opt.storyboard));

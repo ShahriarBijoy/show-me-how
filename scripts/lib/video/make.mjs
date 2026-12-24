@@ -45,7 +45,28 @@ export function casting(sb, design, tts) {
 }
 
 // What to call the voice that was really heard: only Google's backends have named voices.
-export const voiceName = (r) => (['gemini-api', 'openrouter'].includes(r.tts.name) ? r.cast.voice : r.tts.name === 'silent' ? 'none (text and music)' : 'the voice built into this computer');
+export const voiceName = (r) => (['gemini-api', 'openrouter'].includes(r.tts.name) ? r.cast.voice : r.tts.name === 'silent' ? `none (text${r.cast.music === 'none' ? ' only' : ' and music'})` : 'the voice built into this computer');
+
+// Mistakes in show-me-how.md, found before a storyboard is written and not after.
+export function checkDesign(design, tts, cwd) {
+  parseRig(design.video.rig); makeText(fontOf(design, cwd));
+  resolveVoice(design.video.voice || '', resolveTone(design.video.tone || undefined), { backend: tts.name, model: tts.model });
+}
+
+const fontOf = (design, cwd) => (/\.(ttf|otf)$/i.test(design.font.labels) ? resolve(cwd, design.font.labels) : DEFAULT_FONT_FILE);
+
+// Letters the font does not have would simply not be in the picture. Returns warnings.
+export function missingLetters({ sb, design, cwd, env = process.env }) {
+  const silent = pickTts(design, env).name === 'silent', all = new Set(), { missing } = makeText(fontOf(design, cwd));
+  const spoken = silent || (sb.captions ?? design.video.captions !== 'off');
+  JSON.stringify(sb, (k, v) => {
+    if (['src', 'style', 'voice', 'cast', 'at', 'when', 'who', 'act'].includes(k) || (k === 'say' && !spoken)) return undefined;
+    if (typeof v === 'string') for (const ch of missing(k === 'say' ? plainText(v) : v)) all.add(ch);
+    return v;
+  });
+  if (!all.size) return [];
+  return [`text: ${basename(fontOf(design, cwd))} cannot write ${[...all].slice(0, 12).join(' ')}${all.size > 12 ? ` and ${all.size - 12} more` : ''}, so they are left out of the picture. Write it another way, or set "labels:" under "## Font" in show-me-how.md to the path of a .ttf or .otf that has them (a Noto font, for example)`];
+}
 
 // Records every spoken line into one file per line, named by its content: editing one joke
 // re-records one line. Returns { voice: { key: { seconds, words, file } }, ... }.
@@ -131,8 +152,7 @@ export async function stageFor({ sb, design, cwd, base, env = process.env }) {
   const cast = castOf(sb);
   const rigs = Object.fromEntries(Object.entries(cast).map(([id, r]) => [id, parseRig(r === 'mascot' ? design.video.rig : r)]));
   const lead = Object.keys(cast).find((k) => cast[k] === 'mascot') ?? Object.keys(cast)[0];
-  const font = design.font.labels, fontFile = /\.(ttf|otf)$/i.test(font) ? resolve(cwd, font) : DEFAULT_FONT_FILE;
-  return { rigs, lead, text: makeText(fontFile), colors: { ink: '#111111', paper: '#ffffff', ...design.colors }, defaults: { mood: sb.mood }, fps: FPS, captions: pickTts(design, env).name === 'silent' || (sb.captions ?? design.video.captions !== 'off'), // with nobody talking, the words have to be somewhere
+  return { rigs, lead, text: makeText(fontOf(design, cwd)), colors: { ink: '#111111', paper: '#ffffff', ...design.colors }, defaults: { mood: sb.mood }, fps: FPS, captions: pickTts(design, env).name === 'silent' || (sb.captions ?? design.video.captions !== 'off'), // with nobody talking, the words have to be somewhere
     images: await loadImages(sb, base) };
 }
 

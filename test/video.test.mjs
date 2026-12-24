@@ -403,3 +403,14 @@ test('an arm that starts behind the face never crosses an eye, and a facepalm st
   for (const y of [-60, -120, -180, -240]) assert.equal(await eyeInk({ face: 0.9, rot: 14, aL: 1, aLx: 190, aLy: y, aR: 1, aRx: 190, aRy: y + 30 }), 0, `reaching across at ${y}`);
   assert.ok(await eyeInk({ aL: 1, aLx: -36, aLy: -150, aR: 1, aRx: 36, aRy: -150 }) > 0.3, 'hands on the face are drawn over it');
 });
+
+test('what the narrator says over a black card is on the card, unless the card says it already', () => {
+  const at = (say, captions) => {
+    const sb = { ...board([{ say: 'Hello.' }]) }; sb.scenes = [{ card: { text: 'One outage later', say } }, ...sb.scenes];
+    const said = Object.fromEntries(spokenLines(sb).map(({ key, text: t }) => [key, line(t, 2)])), tl = compileTimeline(sb, said, stage());
+    const n = Math.round((tl.lines[0].t0 + 0.5) * 30); for (const [i, svg] of [...pages(tl, { ...stage(), captions, only: new Set([n]) })].entries()) if (i === n) return svg;
+  };
+  const letters = (svg) => svg.split('<path d="M').length;
+  assert.ok(letters(at('Somebody finally read the manual.', true)) > letters(at('Somebody finally read the manual.', false)));
+  assert.equal(letters(at('One outage later.', true)), letters(at('One outage later.', false)));
+});

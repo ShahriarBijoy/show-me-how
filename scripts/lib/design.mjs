@@ -25,18 +25,18 @@ export const IMAGE_API_QUALITIES = ['low', 'medium', 'high'];
 
 function stripComment(line) {
   // remove "# ..." unless the # is inside quotes
-  let out = '', q = false;
-  for (const ch of line) {
-    if (ch === '"') q = !q;
-    if (ch === '#' && !q) break;
-    out += ch;
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') q = !q;
+    // a colour without its quotes is still a colour
+    if (line[i] === '#' && !q && !(i && /^#[0-9a-f]{6}(?![\w-])/i.test(line.slice(i)))) return line.slice(0, i).trimEnd();
   }
-  return out.trimEnd();
+  return line.trimEnd();
 }
 
 function unquote(v) {
   v = v.trim();
-  return v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1) : v;
+  return /^(["']).*\1$/.test(v) && v.length > 1 ? v.slice(1, -1) : v;
 }
 
 export function parseDesign(text) {

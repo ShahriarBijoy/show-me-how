@@ -112,7 +112,7 @@ You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `
 | Needs | For |
 |---|---|
 | `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
-| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY` (there it also counts as a key for [storybook images](#backends), which Google does charge for: pin `backend:` if you do not want that). The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
 | no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
 
 Your own mascot is one line in `show-me-how.md`, under `## Video`: `rig: "box #8A8F98 one-eye treads claws antenna"`. `node <plugin dir>/scripts/video.mjs mascot --out sheet.png` shows it in twelve poses.
