@@ -46,7 +46,7 @@ async function main() {
   }
   if (cmd === 'mascot') { need('out'); return say({ ok: true, ...(await M.mascotSheet({ design, out: resolve(opt.out) })) }); }
   need('storyboard');
-  const { sb, errors, warnings } = M.readStoryboard(resolve(opt.storyboard));
+  const { sb, source, errors, warnings } = M.readStoryboard(resolve(opt.storyboard));
   if (!errors.length) warnings.push(...M.missingLetters({ sb, design, cwd }));
   if (cmd === 'lint' || errors.length) return say({ ok: !errors.length, errors, warnings });
   need('scratch');
@@ -68,7 +68,7 @@ async function main() {
   const r = await M.record({ sb, design, scratch });
   if (r.failed.length) return say({ ok: false, backend: r.tts.name, stderr: `${r.failed.length} of ${r.lines} lines could not be recorded: ${r.failed[0].stderr}`, failed: r.failed });
   const t0 = Date.now();
-  const done = await M.render({ sb, design, cwd, base, voice: r.voice, music: r.cast.music, out: resolve(opt.out), scratch, width: opt.draft ? 960 : 1920, onProgress: (n, total) => process.stderr.write(`\r${Math.round((n / total) * 100)}% `) });
+  const done = await M.render({ sb, source, design, cwd, base, voice: r.voice, music: r.cast.music, out: resolve(opt.out), scratch, width: opt.draft ? 960 : 1920, onProgress: (n, total) => process.stderr.write(`\r${Math.round((n / total) * 100)}% `) });
   say({ ok: true, backend: r.tts.name, voice: M.voiceName(r), tone: r.cast.tone.id, estimatedUsd: Number(r.usd.toFixed(4)), ...done, tookSeconds: Math.round((Date.now() - t0) / 1000), warnings: [...warnings, ...r.warnings] });
 }
 

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DEFAULTS } from '../design.mjs';
+import { pack, picturesOf } from '../source.mjs';
 import { ACTOR_ACTS } from './acts.mjs';
 import { layoutNotes, missingLetters, shotsAt, stageFor, withSets } from './make.mjs';
 import { contactSheet, picture } from './render.mjs';
@@ -59,10 +60,10 @@ export function lintPanels(book) {
 }
 
 export function readPanels(file) {
-  let book;
-  try { book = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
-  book = { ...book, panels: withSets({ sets: book.sets, scenes: book.panels }).scenes };
-  return { book, ...lintPanels(book) };
+  let source;
+  try { source = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
+  const book = { ...source, panels: withSets({ sets: source.sets, scenes: source.panels }).scenes };
+  return { book, source, ...lintPanels(book) };
 }
 
 // When to stop the clock, in seconds; moves what belongs with the main act so that it is there by then.
@@ -79,7 +80,8 @@ function stopAt(scene, acts) {
 }
 
 // Draws every panel (or only some) and returns where each one went and what looks wrong with it.
-export async function drawPanels({ book, design, cwd, base, out, ext = design.output.imageFormat, only, sheet }) {
+// `source` is the book as it was written; every panel carries its own page of it, see source.mjs.
+export async function drawPanels({ book, source = book, design, cwd, base, out, ext = design.output.imageFormat, only, sheet }) {
   mkdirSync(resolve(out), { recursive: true });
   const done = [], svgs = [];
   for (const [i, p] of book.panels.entries()) {
@@ -91,6 +93,7 @@ export async function drawPanels({ book, design, cwd, base, out, ext = design.ou
     const file = join(resolve(out), `${String(n).padStart(2, '0')}.${ext}`);
     svgs.push(svg); if (!wanted) continue;
     await picture(svg, file, { width: 1600, quality: design.output.imageQuality });
+    const { panels, ...rest } = source; pack(file, { book: rest, panel: panels[i], files: picturesOf(stage.images) });
     done.push({ panel: n, out: file, seconds: Number(t.toFixed(2)), notes: layout.list().map((s) => s.replace(/^scenes\[0\] at [\d.]+s: /, '')) });
   }
   if (sheet && svgs.length) await contactSheet(svgs, resolve(sheet), { cols: svgs.length > 4 ? 3 : Math.min(2, svgs.length), width: 760 });

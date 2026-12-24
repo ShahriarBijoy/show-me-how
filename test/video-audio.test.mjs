@@ -7,6 +7,7 @@ import { RATE, readWav, writeWav, encodeWav, resample, trimSilence } from '../sc
 import { alignWords, removeBreaths, tightenPauses, wordTime } from '../scripts/lib/video/audio/align.mjs';
 import { estimateSeconds, plainText } from '../scripts/lib/video/audio/text.mjs';
 import { SFX, sfx } from '../scripts/lib/video/audio/sfx.mjs';
+import { filter } from '../scripts/lib/video/audio/dsp.mjs';
 import { MOODS, renderMusic } from '../scripts/lib/video/audio/music.mjs';
 import { limit, mixdown } from '../scripts/lib/video/audio/mix.mjs';
 import { TONES, VOICES, resolveTone, resolveVoice } from '../scripts/lib/video/audio/voices.mjs';
@@ -187,7 +188,7 @@ test('music renders every mood at one level, varies between bars, and fades at b
     assert.equal(x.length, 12 * RATE);
     assert.ok(finite(x) && peak(x) <= 1, mood);
     const level = db(rms(slice(x, 1, 10)));
-    assert.ok(mood === 'sneaky' ? level > -30 && level < -21 : Math.abs(level + 20) < 3, `${mood} level ${level}`);
+    assert.ok(level > -20 && level < -11, `${mood} level ${level}`);
     assert.ok(peak(slice(x, 11.98, 12)) < 0.02, `${mood} fades out`);
   }
   assert.deepEqual(renderMusic({ mood: 'sneaky', seconds: 3, seed: 5 }), renderMusic({ mood: 'sneaky', seconds: 3, seed: 5 }));
@@ -196,15 +197,15 @@ test('music renders every mood at one level, varies between bars, and fades at b
   assert.throws(() => renderMusic({ mood: 'polka', seconds: 1 }), /Unknown music mood "polka"\. Use sneaky \|/);
 });
 
-test('the default bed is mostly rests and does not repeat itself within 80 seconds', () => {
+test('the default bed never goes empty and does not repeat itself within 80 seconds', () => {
   const x = renderMusic({ mood: 'sneaky', seconds: 84, seed: 3 });
   const beat = 60 / 92, phrase = beat * 16;
   // Loudness of every beat, as a fingerprint of each four-bar phrase.
   const prints = Array.from({ length: Math.floor(84 / phrase) }, (_, p) => Array.from({ length: 16 }, (_, b) => rms(slice(x, p * phrase + b * beat, p * phrase + (b + 0.9) * beat))));
-  const loud = Math.max(...prints.flat());
-  const resting = prints.flat().filter((v) => v < loud / 10).length / prints.flat().length;
-  assert.ok(resting > 0.35, `share of silent beats ${resting}`);
-  const same = (a, b) => { const dot = a.reduce((s, v, i) => s + v * b[i], 0); return dot / Math.hypot(...a) / Math.hypot(...b); };
+  const beats = prints.flat().slice(2, -4), loud = Math.max(...beats); // without the fades at both ends
+  assert.ok(Math.min(...beats) > loud / 20, `the emptiest beat is ${db(Math.min(...beats) / loud)} dB from the loudest`);
+  // how alike the ups and downs are: the steady part underneath is the same in every phrase
+  const same = (p, q) => { const [a, b] = [p, q].map((v) => { const mean = v.reduce((s, x) => s + x, 0) / v.length; return v.map((x) => x - mean); }); return a.reduce((s, v, i) => s + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b); };
   // The introduction fades in, so compare from the second phrase on.
   for (let p = 2; p < prints.length - 1; p++) assert.ok(same(prints[p], prints[p - 1]) < 0.97, `phrase ${p} repeats the one before it`);
 });
@@ -247,13 +248,34 @@ test('mixdown ducks music and effects under speech, cuts it dead in a stop, and 
   const bed = only({ music, stops: [{ t0: 7, t1: 8 }] });
   const change = (a, b) => db(rms(slice(bed, a, b)) / rms(slice(free, a, b)));
   assert.ok(Math.abs(change(1, 2.8)) < 0.5, `before speech ${change(1, 2.8)}`);
-  assert.ok(change(3.1, 4.9) < -11 && change(3.1, 4.9) > -14.5, `under speech ${change(3.1, 4.9)}`);
-  assert.ok(change(3, 3.05) < -8, 'already down when the first word lands');
+  assert.ok(change(3.1, 4.9) < -6.5 && change(3.1, 4.9) > -9.5, `under speech ${change(3.1, 4.9)}`);
+  assert.ok(change(3, 3.05) < -5, 'already down when the first word lands');
   assert.ok(Math.abs(change(5.6, 6.9)) < 0.5, 'back after the release');
   assert.ok(peak(slice(bed, 7.001, 7.999)) < 1e-6, 'stop is silent');
   assert.ok(Math.abs(change(8.2, 9)) < 0.5, 'music returns after the stop');
   const quiet = only({ sfx: [{ t: 3.5, name: 'ding' }] }), loud = only({ sfx: [{ t: 6, name: 'ding' }] });
   assert.ok(db(peak(slice(quiet, 3.4, 4.8)) / peak(slice(loud, 5.9, 7.3))) < -2);
+});
+
+test('under a voice every tune is quiet but really there', () => {
+  const narration = [{ t: 0, samples: bursts(30, [[0, 30]]), sampleRate: RATE }], speech = mixdown({ seconds: 30, narration }).samples;
+  for (const mood of MOODS.filter((m) => m !== 'none')) {
+    const bed = mixdown({ seconds: 30, narration, music: { mood, seed: 1 } }).samples.map((v, i) => v - speech[i]);
+    // counting only what a laptop or a phone can play: a bed that is all bass is no bed there
+    const small = (x) => filter(filter(x, 'high', 300), 'high', 300), below = db(rms(slice(small(bed), 1, 28)) / rms(slice(speech, 1, 28)));
+    assert.ok(below > -27 && below < -20, `${mood} is ${below.toFixed(1)} dB from the voice on a small speaker`);
+    // a tune that is mostly rests sounds as if there was none: every two seconds need something in them
+    for (let t = 1; t < 27; t += 2) assert.ok(db(rms(slice(bed, t, t + 2)) / rms(slice(speech, 1, 28))) > -28, `${mood} falls silent at ${t} s`);
+  }
+});
+
+test('a scene can bring its own tune, and it starts on that moment', () => {
+  const from = mixdown({ seconds: 12, music: { mood: 'sneaky', changes: [{ t: 6, mood: 'bright' }] } }).samples;
+  const first = mixdown({ seconds: 6, music: { mood: 'sneaky' } }).samples, second = mixdown({ seconds: 6, music: { mood: 'bright' } }).samples;
+  assert.deepEqual(slice(from, 0, 4), slice(first, 0, 4)); assert.deepEqual(slice(from, 7, 10), slice(second, 1, 4));
+  assert.ok(peak(slice(from, 6, 6.15)) > 0.3 * peak(slice(from, 6, 8)), 'its first beat is not faded away');
+  const off = mixdown({ seconds: 12, music: { mood: 'sneaky', changes: [{ t: 6, mood: 'none' }] } }).samples;
+  assert.equal(peak(slice(off, 6.01, 12)), 0);
 });
 
 test('with nobody talking the music is louder, because it is the show', () => {
@@ -269,7 +291,7 @@ test('music stays down through a short breath between lines and comes back in a 
   const free = mixdown({ seconds: 9, music }).samples, speech = mixdown({ seconds: 9, narration }).samples;
   const bed = mixdown({ seconds: 9, narration, music }).samples.map((v, i) => v - speech[i]);
   const change = (a, b) => db(rms(slice(bed, a, b)) / rms(slice(free, a, b)));
-  assert.ok(change(2.2, 2.5) < -11, `0.7 s breath ${change(2.2, 2.5)}`);
+  assert.ok(change(2.2, 2.5) < -6.5, `0.7 s breath ${change(2.2, 2.5)}`);
   assert.ok(Math.abs(change(4.4, 6.2)) < 0.5, `2.8 s gap ${change(4.4, 6.2)}`);
 });
 

@@ -36,10 +36,10 @@
       "do": [ { "who": "mascot", "act": "push", "what": "box", "to": 0.88 }, { "act": "arrow", "from": "code", "to": "mascot", "color": "flow" } ]
     },
     {
-      "caption": "Then one file goes out to everybody.",
-      "actors": { "mascot": { "x": 0.25 } },
-      "props": { "page": { "is": "envelope", "x": 0.32, "label": ".html" }, "in": { "is": "mailbox", "x": 0.86, "label": "team", "flag": 1 } },
-      "do": [ { "who": "mascot", "act": "throw", "what": "page", "to": 0.75, "spin": 0 } ]
+      "caption": "One page stays. The rest goes in the bin.",
+      "actors": { "mascot": { "x": 0.42, "mood": "smug" } },
+      "props": { "page": { "is": "paper", "x": 0.16, "label": "your page", "lines": 5 }, "rest": { "is": "stack", "x": 0.52, "height": 0.25 }, "bin": { "is": "trash", "x": 0.84, "label": "the rest", "open": 1 } },
+      "do": [{ "who": "mascot", "act": "throw", "what": "rest", "to": 0.72, "spin": 0 }]
     },
     {
       "caption": "Drawn in code, unless you pin an image model.",

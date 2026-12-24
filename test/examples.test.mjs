@@ -17,10 +17,10 @@ test('there is at least one example storybook', () => {
 });
 
 for (const slug of folders) {
-  test(`examples/${slug} is a storybook: <slug>.md, .html, NN.webp and what they were drawn from`, () => {
+  test(`examples/${slug} is a storybook: <slug>.md, NN.webp and at most what they were drawn from`, () => {
     const files = readdirSync(join(EXAMPLES, slug)).sort();
     const pngs = files.filter((f) => /^\d{2}\.webp$/.test(f));
-    assert.deepEqual(files, [...pngs, `${slug}.html`, `${slug}.md`, ...files.filter((f) => f === `${slug}.panels.json`)].sort(), `unexpected files in ${slug}: ${files}`);
+    assert.deepEqual(files, [...pngs, `${slug}.md`, ...files.filter((f) => f === `${slug}.panels.json`)].sort(), `unexpected files in ${slug}: ${files}`);
     assert.ok(pngs.length >= 1);
     pngs.forEach((p, i) => assert.equal(p, `${String(i + 1).padStart(2, '0')}.webp`));
 
@@ -33,10 +33,6 @@ for (const slug of folders) {
     assert.deepEqual(links, pngs.map((p) => p.slice(0, 2)), 'images linked in order, relative, all present');
     assert.match(md, /^\*\*Remember:\*\* .+/m);
     assert.match(md, /<details><summary>Sources<\/summary>/);
-
-    const html = readFileSync(join(EXAMPLES, slug, `${slug}.html`), 'utf8');
-    assert.equal((html.match(/data:image\/webp;base64,/g) || []).length, pngs.length, 'every panel inlined in the html');
-    assert.equal(/\.(png|webp)"/.test(html), false, 'html has no relative image links');
   });
 }
 

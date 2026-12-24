@@ -10,7 +10,7 @@ export const LEVELS = {
   speechRmsDb: -14,
   musicRmsDb: -25,
   musicAloneDb: -19, // nobody talks in the whole film: the music is the show
-  musicDuckDb: -13,
+  musicDuckDb: -8, // about 18 dB under the voice: people talk most of the time, so lower than this is no music at all
   sfxDuckDb: -3.5,
   ceilingDb: -1.5,
 };
@@ -145,8 +145,10 @@ export function mixdown({ seconds, narration = [], sfx: effects = [], music = { 
   }
   applyDuck(fx, level, LEVELS.sfxDuckDb);
 
-  const { mood = 'none', gain = 1, seed = 1, alone = false } = music ?? {};
-  const bed = renderMusic({ mood, seconds, seed });
+  const { mood = 'none', gain = 1, seed = 1, alone = false, changes = [] } = music ?? {};
+  // A scene can bring its own tune. Each one is written for the time it has, so it ends by itself.
+  const bed = buffer(seconds), tunes = [{ t: 0, mood }, ...changes.filter((c) => c.t < seconds)];
+  tunes.forEach((tune, i) => add(bed, renderMusic({ mood: tune.mood, seconds: (tunes[i + 1]?.t ?? seconds) - tune.t, seed, ...(tune.t ? { fadeIn: 0.01 } : {}) }), tune.t));
   applyDuck(bed, level, LEVELS.musicDuckDb);
   applyStops(bed, stops);
 

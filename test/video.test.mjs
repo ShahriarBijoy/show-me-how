@@ -513,3 +513,12 @@ test('hands that push stop at the edge of the thing, so its name stays readable'
   const w = perform({ props: { box: { is: 'box', x: 0.45, label: 'work' } } }, [{ who: 'mascot', act: 'push', what: 'box', to: 0.7 }]), a = w.until(w.at('push')(0.6)).actor('mascot');
   assert.ok(Math.max(a.cur.aLx, a.cur.aRx) < 170, `${a.cur.aLx} ${a.cur.aRx}`); assert.ok(Math.max(a.cur.aLy, a.cur.aRy) < -100);
 });
+
+test('a scene can change the tune: lint knows the names, the timeline knows the moment', () => {
+  const scene = (extra) => ({ actors: { mascot: { x: 0.3 } }, beats: [{ do: [{ who: 'mascot', act: 'wave' }] }], ...extra });
+  const sb = { title: 'x', scenes: [scene(), scene({ music: 'bright' }), scene(), { card: { text: 'later' }, music: 'none' }] };
+  assert.deepEqual(lintStoryboard(sb).errors, []);
+  const t = compileTimeline(sb, {});
+  assert.deepEqual(t.music, [{ t: t.scenes[2].t0, mood: 'bright' }, { t: t.scenes[4].t0, mood: 'none' }], 'it plays on until the next change');
+  assert.match(lintStoryboard({ title: 'x', scenes: [scene({ music: 'polka' })] }).errors.join(), /scenes\[0\].*unknown music "polka"/);
+});

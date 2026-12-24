@@ -31,7 +31,7 @@ test('lint, voice and preview speak one JSON line each, and a bad storyboard nev
   assert.equal(p.ok, true); assert.ok((await sharp(sheet).metadata()).width > 500);
 });
 
-test('render writes a video with picture and sound, subtitles, and records only what changed', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
+test('render writes a video with picture and sound, and records only what changed', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
   const { dir, file, at } = repo(SHORT), out = join(dir, 'x.mp4');
   const r = await run('render', ...at, '--out', out, '--draft');
   assert.equal(r.ok, true, JSON.stringify(r)); assert.ok(existsSync(out)); assert.ok(r.sounds > 0);
@@ -39,7 +39,7 @@ test('render writes a video with picture and sound, subtitles, and records only 
   assert.match(probe, /Video: h264.*960x540.*30 fps/); assert.match(probe, /Audio: aac/);
   assert.ok(Number(/max_volume: (-?[\d.]+) dB/.exec(probe)[1]) > -30, 'not silent: music and effects are there');
   const [, m, s] = /Duration: \d+:(\d+):([\d.]+)/.exec(probe); assert.ok(Math.abs(Number(m) * 60 + Number(s) - r.seconds) < 0.15);
-  assert.match(readFileSync(join(dir, 'x.srt'), 'utf8'), /Flow kicks the box\./);
+  assert.equal(existsSync(join(dir, 'x.srt')), false, 'the captions are in the picture');
   const sb = structuredClone(SHORT); sb.scenes[0].beats.push({ say: 'It was full.' }); writeFileSync(file, JSON.stringify(sb));
   assert.equal((await run('voice', ...at)).recorded, 1, 'the first line is reused');
   assert.equal(readdirSync(join(dir, 'scratch', 'voice')).length, 2);

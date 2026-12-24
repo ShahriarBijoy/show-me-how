@@ -102,11 +102,12 @@ const SNEAKY_IDEAS = {
 };
 
 const MOODS_SPEC = {
-  // Someone creeping about, badly. The default bed, under the driest voice, so it is mostly rests:
-  // each four-bar phrase is one small idea with a hole after it, drawn from a bag that is only
-  // refilled when empty. A tune, or a pulse that never stops, talks over the punchlines.
+  // Someone creeping about, badly. The default bed, under the driest voice, so the plucked part is
+  // mostly rests: each four-bar phrase is one small idea with a hole after it, drawn from a bag that
+  // is only refilled when empty. A tune, or a hard pulse, talks over the punchlines. Soft held
+  // strings, quiet steps and a scrap of clarinet go on, or the holes sound like no music at all.
   sneaky: {
-    bpm: 92, beats: 4, swing: 0.6, level: -25, home: 4,
+    bpm: 92, beats: 4, swing: 0.6, level: -21, home: 4,
     forms: [['Dm', 'Dm', 'Gm', 'A7'], ['Dm', 'Bb', 'Ed', 'A7'], ['Gm', 'Gm', 'Dm', 'A7'], ['Dm', 'C', 'Bb', 'A7'], ['Bb', 'Gm', 'Ed', 'A7'], ['Dm', 'Fm', 'Gm', 'Dm']],
     bar(ctx) {
       const { rand, chords: [now, next], bar, section, drum } = ctx;
@@ -121,11 +122,15 @@ const MOODS_SPEC = {
         section.notes = [0, 1, 2, 3].map(() => Math.floor(rand() * 3));
       }
       const low = (pc) => nearest(pc, 39);
-      SNEAKY_IDEAS[section.idea]({ at, play, notes: section.notes, now, low, root: low(now.root), fifth: low(now.tones[2]), lead: low(next.root), mid: (n) => nearest(now.tones[n], 54), rand });
+      SNEAKY_IDEAS[section.idea]({ at, play, notes: section.notes, now, low, root: low(now.root), fifth: low(now.tones[2]), lead: low(next.root), mid: (n) => nearest(now.tones[n], 66), rand });
       // A few empty beats are a pause; a few empty seconds sound as if the music has crashed. One
       // soft step and a breath of brushes keep the thread without starting a groove.
       if (rested) play('pizzbass', low(now.tones[at === 3 ? 2 : 0]), 0, 0, 0.42);
-      drum('brush', at % 2 ? 3 : 1, 0.05);
+      now.tones.slice(0, 3).forEach((pc) => ctx.play('pad', nearest(pc, 63), 0, 2.4, 0.1));
+      if (at === 0) section.steps = pick(rand, [[1, 3], [1.5, 3], [1, 2.5], [1, 1.5, 3], [2, 3.5]].filter((s) => s.join() !== section.steps?.join()));
+      section.steps.forEach((beat, i) => now.tones.slice(1, 3).forEach((pc) => ctx.play('pizz', nearest(pc, i ? 64 : 67), beat, 0, 0.34)));
+      melody(ctx, { instrument: 'clarinet', center: 69, gain: 0.13, len: 0.5, rest: 0.3, rhythms: [[0, 1.5], [0.5, 2], [1, 2.5], [0, 0.5, 2]] });
+      drum('brush', 1, 0.05); drum('brush', 3, 0.07);
     },
   },
   curious: {
@@ -141,6 +146,29 @@ const MOODS_SPEC = {
       melody(ctx, { instrument: 'vibes', center: 74, gain: 0.2, len: 0.4, rest: 0.45, rhythms: [[0, 1.5], [0.5, 2], [1, 2, 3], [0, 3]] });
     },
   },
+  // Something good has arrived: a strummed little band with a tune you could whistle. It opens with
+  // bass and strings and the drums join after two bars. The groove stays, and every eight bars
+  // somebody else gets the tune: one of either for a minute sounds like a loop, or like a jukebox.
+  bright: {
+    bpm: 112, beats: 4, swing: 0.56, home: 3,
+    forms: [['G', 'D7', 'Em', 'C'], ['C', 'G', 'Am', 'D7'], ['Em', 'C', 'G', 'D7'], ['Am', 'D7', 'G', 'Em'], ['C', 'D7', 'Bm', 'Em'], ['Em', 'Bm', 'C', 'D7']],
+    bar(ctx) {
+      const { rand, chords: [now, next], bar, play, drum } = ctx;
+      const root = nearest(now.root, 43), fifth = nearest(now.tones[2], 43), full = bar >= 2, part = Math.floor(bar / 8) % 3;
+      play('bass', root, 0, 0.7, 0.62); play('bass', root, 1.5, 0.25, 0.4); play('bass', fifth, 2, 0.6, 0.52);
+      // one step into the next chord, so the bars lean forward
+      play('bass', nearest(next.root, 43) + (next.root === now.root ? 0 : pick(rand, [-2, 2])), 3.5, 0.25, 0.36);
+      (bar % 2 ? [0, 1, 1.5, 2.5, 3] : [0, 1, 1.5, 2.5, 3, 3.5]).forEach((b, k) => now.tones.slice(0, 3).forEach((pc) => play('guitar', nearest(pc, 64), b, 0.3, k ? 0.12 : 0.17)));
+      if (part === 1) [0, 1, 2, 1, 2, 0, 1, 2].forEach((n, e) => play('pizz', nearest(now.tones[n], 70), e / 2, 0, e % 4 ? 0.16 : 0.22));
+      else [0.5, 2, 3.5].forEach((b, k) => { if (rand() < 0.7) play('marimba', nearest(now.tones[[2, 1, 0][k]], 69), b, 0.3, 0.16); });
+      if (full) {
+        drum('kick', 0, 0.42); drum('kick', 2, 0.36); drum('clap', 1, 0.11); drum('clap', 3, 0.12);
+        for (let e = 0; e < 8; e++) drum('shaker', e / 2, e % 2 ? 0.08 : 0.05);
+      }
+      const [instrument, center, gain] = [['vibes', 76, 0.26], ['musicbox', 79, 0.3], ['clarinet', 72, 0.17]][part];
+      melody(ctx, { instrument, center, gain, len: 0.35, rest: 0.25, rhythms: [[0, 0.5, 1.5, 2], [0, 1, 1.5, 3], [0.5, 1, 2, 2.5], [0, 1.5, 2, 3], [1, 1.5, 2, 3.5], [0, 2]] });
+    },
+  },
   noir: {
     bpm: 74, beats: 4, swing: 0.66,
     forms: [['Cm6', 'Cm6', 'Fm', 'G7'], ['Cm', 'Ab', 'Dd', 'G7'], ['Fm', 'Cm', 'Ab7', 'G7'], ['Cm', 'Bb7', 'Ab', 'G7']],
@@ -151,8 +179,8 @@ const MOODS_SPEC = {
       [nearest(now.root, 39), nearest(now.tones[1], 41), nearest(now.tones[2], 42), target + pick(rand, [-1, 1, 2])].forEach((n, beat) => play('bass', n, beat, 0.62, beat ? 0.62 : 0.75));
       drum('brush', 1, 0.16); drum('brush', 3, 0.18);
       if (rand() < 0.6) drum('hat', 1.5, 0.05), drum('hat', 3.5, 0.05);
-      if (rand() < 0.55) now.tones.slice(1).forEach((pc) => play('vibes', nearest(pc, 60), pick(rand, [0.5, 1.5]), 0.8, 0.12));
-      melody(ctx, { instrument: 'clarinet', center: 62, gain: 0.26, len: 0.7, rest: 0.4, rhythms: [[0, 1.5], [1, 2.5], [0.5, 1.5, 2], [2]] });
+      if (rand() < 0.55) now.tones.slice(1).forEach((pc) => play('vibes', nearest(pc, 63), pick(rand, [0.5, 1.5]), 0.8, 0.18));
+      melody(ctx, { instrument: 'clarinet', center: 65, gain: 0.34, len: 0.7, rest: 0.4, rhythms: [[0, 1.5], [1, 2.5], [0.5, 1.5, 2], [2]] });
     },
   },
   hype: {
@@ -207,7 +235,8 @@ export const MOODS = [...Object.keys(MOODS_SPEC), 'none'];
 // its rests, so matching the average would make every single note too loud.
 export const MUSIC_RMS_DB = -20;
 
-export function renderMusic({ mood = 'sneaky', seconds, seed = 1 }) {
+// `fadeIn` is short for a tune that arrives in the middle of a film: its first beat is the entrance.
+export function renderMusic({ mood = 'sneaky', seconds, seed = 1, fadeIn = 0.6 }) {
   if (!MOODS.includes(mood)) throw new Error(`Unknown music mood "${mood}". Use ${MOODS.join(' | ')}`);
   const out = buffer(Math.max(0, seconds));
   if (mood === 'none' || !out.length) return out;
@@ -240,10 +269,11 @@ export function renderMusic({ mood = 'sneaky', seconds, seed = 1 }) {
   }
 
   // Make room for the voice at 2 kHz, and thin out the bottom octave: a laptop cannot play it, so
-  // leaving it in would only push down the part of the music people can hear.
-  const presence = filter(out, 'band', 2000, 0.8), rumble = filter(out, 'low', 150, 0.6);
-  for (let i = 0; i < out.length; i++) out[i] -= presence[i] * 0.45 + rumble[i] * 0.55;
-  const scale = fromDb(level) / (rmsOf(out) || 1);
+  // leaving it in would only push down the part of the music people can hear. For the same reason
+  // the level is set by what is left above the bass, up to where headphones would get too much of it.
+  const presence = filter(out, 'band', 2000, 0.8), rumble = filter(out, 'low', 170, 0.6);
+  for (let i = 0; i < out.length; i++) out[i] -= presence[i] * 0.45 + rumble[i] * 0.75;
+  const scale = Math.min(fromDb(level - 4) / (rmsOf(filter(filter(out, 'high', 300), 'high', 300)) || 1), fromDb(level + 4) / (rmsOf(out) || 1));
   for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * scale);
-  return fadeEnds(out, Math.min(0.6, seconds / 6), Math.min(1.8, seconds / 4));
+  return fadeEnds(out, Math.min(fadeIn, seconds / 6), Math.min(1.8, seconds / 4));
 }

@@ -50,7 +50,7 @@ One JSON file. The voice is the clock: each beat lasts as long as its spoken lin
 | `title`, `subtitle` | opening card (about 2 s). Title under 6 words. |
 | `length` | the length you are aiming for, in seconds (30, 60, 100). `preview` compares. |
 | `tone` | narrator preset. `voice` (a Google voice name) and `style` (one short sentence on delivery) override it. |
-| `music` | `sneaky curious noir hype muzak lullaby none`; default comes with the tone |
+| `music` | `sneaky curious bright noir hype muzak lullaby none`; default comes with the tone. A scene can have its own `music`, which plays on from there: `sneaky` while it goes wrong, `bright` from the fix on |
 | `captions` | `false` turns them off |
 | `remember` | the one gotcha, shown on the end card, under 40 characters |
 | `outro.say` | what the narrator says over it |
@@ -115,4 +115,4 @@ A body gives the silhouette and the legs the height: `treads` and `wheels` sit l
 ## Your own drawings
 
 - `{ "is": "custom", "w": 260, "h": 200, "shapes": [ { "d": "M-130 0L0 -200L130 0Z", "fill": "paper", "stroke": "ink" } ] }` for a thing the catalog lacks. Origin is the bottom middle, y is negative upwards, and everything comes out 1.3x bigger than the numbers say. Outlines only, few strokes. `set` can swap its `shapes`.
-- `{ "is": "image", "src": "<file next to the storyboard>", "w": 420, "h": 300 }` puts a picture on the stage; white paper becomes transparent. Only worth it for a set piece no prop can stand in for. Only when `show-me-how.md` pins an image model can you make one, with `node "$PLUGIN/scripts/backend.mjs" generate` and the rules in `$PLUGIN/skills/illustrate/references/style-dna.md`: one object, thin black outline, white background, no mascot, no text.
+- `{ "is": "image", "src": "<file next to the storyboard, in the work folder>", "w": 420, "h": 300 }` puts a picture on the stage; white paper becomes transparent. A small copy travels inside the finished film, so the film can be changed later. Only worth it for a set piece no prop can stand in for. Only when `show-me-how.md` pins an image model can you make one, with `node "$PLUGIN/scripts/backend.mjs" generate` and the rules in `$PLUGIN/skills/illustrate/references/style-dna.md`: one object, thin black outline, white background, no mascot, no text.
