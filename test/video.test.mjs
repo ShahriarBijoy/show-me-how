@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -371,6 +371,9 @@ test('a storyboard can only show pictures from its own folder, and a font cannot
   const load = (src) => stageFor({ sb: board([{ do: [{ act: 'wait' }] }], { props: { pic: { is: 'image', src } } }), design: DEFAULTS, cwd: '.', base: tmpdir(), env: {} });
   for (const src of ['../../secret.png', '..\\x.png', '/etc/x.png', 'C:\\x.png', '\\\\server\\share\\x.png', '//server/share/x.png', 'notes.svg']) await assert.rejects(load(src), /own folder/, src);
   await assert.rejects(load('not-there.png'), /not found/);
+  const dir = mkdtempSync(join(tmpdir(), 'smh-link-')), away = mkdtempSync(join(tmpdir(), 'smh-away-'));
+  symlinkSync(away, join(dir, 'pics'), 'junction'); // the one kind of link Windows lets anybody make
+  await assert.rejects(stageFor({ sb: board([{ do: [{ act: 'wait' }] }], { props: { pic: { is: 'image', src: 'pics/a.png' } } }), design: DEFAULTS, cwd: '.', base: dir, env: {} }), /is a link/);
   assert.throws(() => parseDesign('## Font\nlabels: \\\\server\\share\\a.ttf\n'), /network path/);
   assert.equal(parseDesign('## Font\nlabels: C:\\fonts\\a.ttf\n').font.labels, 'C:\\fonts\\a.ttf');
 });

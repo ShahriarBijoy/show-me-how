@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { drawRig, NEUTRAL, parseRig } from './rig.mjs';
 import { MOODS, STAGE } from './acts.mjs';
@@ -104,8 +104,13 @@ async function loadImages(sb, base) {
     if (p.is !== 'image' || images.has(p.src)) continue;
     // a storyboard can come from a repo or a pull request, so it may only name pictures lying next to it
     if (/^[\\/]|^\w:|(^|[\\/])\.\.([\\/]|$)/.test(p.src) || !/\.(png|jpe?g|webp)$/i.test(p.src)) throw new Error(`props.${id}: image "${p.src}" must be a png, jpg or webp in the storyboard's own folder`);
-    const file = resolve(base, p.src); if (!existsSync(file)) throw new Error(`props.${id}: image "${p.src}" not found (looked in ${base})`);
-    if (relative(realpathSync(base), realpathSync(file)).startsWith('..')) throw new Error(`props.${id}: image "${p.src}" is a link that leaves the storyboard's folder`);
+    // links are refused before anything follows them: they can point at another drive or a network share
+    let file = resolve(base);
+    for (const part of p.src.split(/[\\/]/)) {
+      const st = lstatSync(file = join(file, part), { throwIfNoEntry: false });
+      if (!st) throw new Error(`props.${id}: image "${p.src}" not found (looked in ${base})`);
+      if (st.isSymbolicLink()) throw new Error(`props.${id}: image "${p.src}" is a link; put the picture itself in the storyboard's own folder`);
+    }
     const { data, info } = await sharp(file).resize({ width: 900, height: 700, fit: 'inside', withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     clearPaper(data, info.width, info.height);
     const png = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).trim().png().toBuffer({ resolveWithObject: true });

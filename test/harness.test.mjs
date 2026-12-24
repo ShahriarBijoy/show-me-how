@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('..', import.meta.url);
 const skillsDir = new URL('../skills/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -46,6 +49,21 @@ test('codex plugin manifest mirrors the claude one', () => {
   assert.equal(codex.skills, './skills/');
   const pkg = JSON.parse(readFileSync(new URL('package.json', root)));
   assert.equal(codex.version, pkg.version);
+});
+
+test('the key Claude Code keeps reaches a session as one plain line, and nothing else ever does', () => {
+  const hook = JSON.parse(readFileSync(new URL('.claude-plugin/plugin.json', root))).hooks.SessionStart[0].hooks[0];
+  const script = hook.args[0].replace('${CLAUDE_PLUGIN_ROOT}/', fileURLToPath(root));
+  const written = (extra) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'smh-env-')), 'env'); writeFileSync(file, '');
+    const { GEMINI_API_KEY, ...clean } = process.env;
+    assert.equal(spawnSync(process.execPath, [script], { env: { ...clean, CLAUDE_ENV_FILE: file, ...extra } }).status, 0);
+    return readFileSync(file, 'utf8');
+  };
+  assert.equal(written({ CLAUDE_PLUGIN_OPTION_GEMINI_API_KEY: ' AIzaFake_key-1 ' }), "export GEMINI_API_KEY='AIzaFake_key-1'\n");
+  assert.equal(written({}), '');
+  assert.equal(written({ CLAUDE_PLUGIN_OPTION_GEMINI_API_KEY: "x'; rm -rf ~ #" }), '', 'the file runs as shell code');
+  assert.equal(written({ CLAUDE_PLUGIN_OPTION_GEMINI_API_KEY: 'a', GEMINI_API_KEY: 'b' }), '', 'the one in the environment wins');
 });
 
 test('release-please bumps the codex manifest too', () => {

@@ -12,12 +12,12 @@ export function findFfmpeg({ env = process.env, run = spawnSync, home = homedir(
   const own = join(home, '.show-me-how'), fetched = join(own, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   const install = `npm install --prefix "${own}" ffmpeg-static`;
   let poor = false;
-  for (const bin of env.FFMPEG_PATH ? [env.FFMPEG_PATH] : [which('ffmpeg'), exists(fetched) ? fetched : null].filter(Boolean)) {
+  for (const bin of [env.FFMPEG_PATH, which('ffmpeg'), exists(fetched) ? fetched : null].filter(Boolean)) {
     const r = run(bin, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 15000 });
     if (r.status === 0 && /libx264/.test(r.stdout)) return { ok: true, bin, note: 'ffmpeg ready' };
     poor ||= r.status === 0;
   }
-  return { ok: false, install, note: `${env.FFMPEG_PATH ? 'FFMPEG_PATH does not work here' : poor ? 'the ffmpeg on this computer cannot write H.264 (no libx264)' : 'ffmpeg not found'}. \`${install}\` fetches one (about 80 MB, once, no admin rights).` };
+  return { ok: false, install, note: `${poor ? 'the ffmpeg on this computer cannot write H.264 (no libx264)' : 'ffmpeg not found'}. \`${install}\` fetches one (about 80 MB, once, no admin rights).` };
 }
 
 const raster = (svg, width) => sharp(Buffer.from(svg)).resize(width === 1920 ? undefined : { width }).removeAlpha();

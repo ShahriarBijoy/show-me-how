@@ -16,5 +16,29 @@
     "video",
     "animation",
     "codex"
-  ]
+  ],
+  "userConfig": {
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Gemini API key (optional, free)",
+      "description": "Gives /show-me-how:video a narrator. Get a free key at https://aistudio.google.com/apikey. Without one, cartoons have text and music.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/session-env.mjs"
+            ]
+          }
+        ]
+      }
+    ]
+  }
 }

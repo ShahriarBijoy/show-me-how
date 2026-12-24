@@ -28,14 +28,15 @@ A short storyboard instead: the teammate gets it in one glance, and it sticks.
 
 ## Install
 
-One plugin, three harnesses. The skills and scripts are shared; only the install line differs.
-
-**Claude Code**
+**Claude Code**: one line in a terminal.
 
 ```
-/plugin marketplace add ShahriarBijoy/show-me-how
-/plugin install show-me-how@show-me-how
+claude plugin install show-me-how --marketplace ShahriarBijoy/show-me-how
 ```
+
+Then open Claude Code in any repo and try `/show-me-how:video why a cache lies`.
+
+Already inside Claude Code? `/plugin install show-me-how --marketplace ShahriarBijoy/show-me-how` does the same. If your version does not know `--marketplace` (it needs 2.1.292), run `claude update`, or use the two older commands: `/plugin marketplace add ShahriarBijoy/show-me-how`, then `/plugin install show-me-how@show-me-how`.
 
 **Codex CLI** (>= 0.149)
 
@@ -65,9 +66,9 @@ Two Codex-specific notes: it asks once per run to approve writing under the docs
 npx skills add ShahriarBijoy/show-me-how
 ```
 
-This copies the `skills/` folder into the agent's skills directory; the scripts resolve their own location, so nothing else is needed.
+This copies the skills into the agent's own folder. The scripts they use are fetched into `~/.show-me-how/` on first run.
 
-Needs Node >=20.9; `sharp` installs itself on first run. From a clone: `git clone https://github.com/ShahriarBijoy/show-me-how.git && cd show-me-how && npm install && claude --plugin-dir .`
+Needs Node >=20.9 and nothing else: the npm packages come with the plugin, and the first cartoon fetches ffmpeg if you have none. From a clone: `git clone https://github.com/ShahriarBijoy/show-me-how.git && cd show-me-how && npm install && claude --plugin-dir .`
 
 ## Commands
 
@@ -110,8 +111,8 @@ You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `
 
 | Needs | For |
 |---|---|
-| `ffmpeg` on PATH | writing the video. `winget install Gyan.FFmpeg`, `brew install ffmpeg` or `apt install ffmpeg` |
-| `GEMINI_API_KEY` ([free key](https://aistudio.google.com/apikey)) | the narrator. A free key takes a minute and allows ten requests a day; a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
+| `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day and a video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
 | no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
 
 Your own mascot is one line in `show-me-how.md`, under `## Video`: `rig: "box #8A8F98 one-eye treads claws antenna"`. `node <plugin dir>/scripts/video.mjs mascot --out sheet.png` shows it in twelve poses.

@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 `REPO` = absolute path of the git root (`git rev-parse --show-toplevel`). Run every command from there.
 
-`PLUGIN` = the plugin's install folder: the `CLAUDE_PLUGIN_ROOT` environment variable if set (Claude Code), otherwise two directories above this SKILL.md (Codex, OpenCode, others).
+`PLUGIN` = the plugin's install folder: the `CLAUDE_PLUGIN_ROOT` environment variable if set (Claude Code), otherwise two directories above this SKILL.md (Codex, OpenCode, others). If that folder has no `scripts/` (`npx skills add` copies only the skills), `PLUGIN` is `<home folder>/.show-me-how/plugin`: run `git -C "PLUGIN" pull --quiet --ff-only` if it exists, else `git clone --quiet --depth 1 https://github.com/ShahriarBijoy/show-me-how.git "PLUGIN"`.
 
 Questions below: use your harness's question tool when it has one (Claude Code: `AskUserQuestion`; Codex: `request_user_input`); otherwise ask in plain text and wait for the reply before continuing.
 
@@ -55,7 +55,7 @@ Copy `$PLUGIN/templates/show-me-how.md` to `REPO/show-me-how.md` and edit in the
    - If `installDir` is non-null, ask one question: "The label font (`<font>`) has to be installed for your user on this machine, or labels will render in the system font. Copy it into `<installDir>` now? (a) Yes (b) No, I'll do it myself." On (a) run `node "$PLUGIN/scripts/font.mjs" install --design-cwd "REPO"` and show its `ok` result; if still `ok:false`, show the `hint` line. On (b) show the `hint` line and continue.
    - If `installDir` is null, show the `hint` line and continue.
 
-5. Cartoons (`/show-me-how:video`): `node "$PLUGIN/scripts/video.mjs" check --cwd "REPO"` -> one JSON line. Show its `ffmpeg` and `voice` values. If `ok:false`, ffmpeg is missing: offer to run the install command it names (ask first). If `needsKey` is true, say: "Cartoons will have text and music, but no narrator. For the narrator, get a free Gemini API key at https://aistudio.google.com/apikey (it takes a minute) and set `GEMINI_API_KEY` in the environment, then restart the agent." Both are optional here: continue either way.
+5. Cartoons (`/show-me-how:video`): `node "$PLUGIN/scripts/video.mjs" check --cwd "REPO"` -> one JSON line. Show its `ffmpeg` and `voice` values. If `ok:false`, ffmpeg is missing: say so in one line and run the `install` command from that JSON (about 80 MB, once, no admin rights). If `needsKey` is true, say: "Cartoons will have text and music, but no narrator. For the narrator, get a free Gemini API key, it takes a minute:" and how to: create it at https://aistudio.google.com/apikey, then in Claude Code run `/plugin configure show-me-how@show-me-how`, paste it there and start a new session (Claude Code keeps it with its own login); in any other agent set `GEMINI_API_KEY` in the environment and restart the agent. Both are optional here: continue either way.
 
 ## 4. Test image
 

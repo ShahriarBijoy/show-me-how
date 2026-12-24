@@ -24,7 +24,7 @@ Read once, before drawing: `references/style-dna.md`, `references/composition-pa
 
 `REPO` below is the absolute path of the git root (`git rev-parse --show-toplevel`). Run every command from there. Never stop the run because one panel failed — mark it pending and keep going.
 
-`PLUGIN` is the plugin's install folder (the one holding `scripts/`, `assets/`, `skills/`). Resolve it once: if the `CLAUDE_PLUGIN_ROOT` environment variable is set (Claude Code), use that; otherwise it is two directories above this SKILL.md file (Codex, OpenCode and other harnesses). Shell note: on Windows your shell may be PowerShell — every command below is a plain `node ...` invocation that works in bash and PowerShell alike; where a loop is shown, both forms are given.
+`PLUGIN` is the plugin's install folder (the one holding `scripts/`, `assets/`, `skills/`). Resolve it once: if the `CLAUDE_PLUGIN_ROOT` environment variable is set (Claude Code), use that; otherwise it is two directories above this SKILL.md file (Codex, OpenCode and other harnesses). If that folder has no `scripts/` (`npx skills add` copies only the skills), `PLUGIN` is `<home folder>/.show-me-how/plugin`: run `git -C "PLUGIN" pull --quiet --ff-only` if it exists, else `git clone --quiet --depth 1 https://github.com/ShahriarBijoy/show-me-how.git "PLUGIN"`. Shell note: on Windows your shell may be PowerShell — every command below is a plain `node ...` invocation that works in bash and PowerShell alike; where a loop is shown, both forms are given.
 
 ## 0. Resolve brand, backend, folders
 
