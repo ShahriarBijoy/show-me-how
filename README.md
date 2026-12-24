@@ -88,10 +88,10 @@ Needs Node >=20.9 and nothing else: the npm packages come with the plugin, and t
 ![A card that says who: mascot, act: push, what: box, and Flow doing exactly that](assets/readme/how/03.webp)
 3. Writes each panel as a few lines of JSON, draws them all in seconds, looks at the result and fixes what does not read.
 
-![Flow throws an envelope marked .html into the team's mailbox](assets/readme/how/04.webp)
-4. Writes one markdown doc plus one self-contained HTML file.
+![One page stands on the left, and Flow throws a pile of paper into a bin marked the rest](assets/readme/how/04.webp)
+4. Writes one markdown doc and deletes everything it made on the way. Ask for a single HTML file when you want to send it to somebody.
 
-Output: `docs/show-me-how/<topic>/<topic>.md` with `01.webp`, `02.webp`… inline, plus `<topic>.html` with the panels embedded, one file you can send to anyone. `<topic>.panels.json` is what the pictures were drawn from: edit a caption or an act and ask for a redraw.
+Output: `docs/show-me-how/<topic>/<topic>.md` with `01.webp`, `02.webp`… inline, and nothing else. Every picture drawn in code carries what it was drawn from, so you can still say "make the box in panel 3 bigger" next month.
 
 What that looks like: [six panels on how the narrator and the cartoon stay in sync](examples/how-the-narrator-and-the-cartoon-stay-in-sync/how-the-narrator-and-the-cartoon-stay-in-sync.md), and [more examples](examples/README.md).
 
@@ -102,7 +102,7 @@ It does topics too: why a cache lies, [in 67 seconds, with sound](assets/readme/
 
 `/show-me-how:video` turns a PR, a file or a topic into a cartoon: Flow acts it out and never says a word, a narrator tells the story and enjoys it far too much.
 
-You get `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in), an `.srt`, and the `.storyboard.json` it was made from. Edit a line in the storyboard, run the command on that file, and only the changed lines are recorded again.
+You get one file, `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in). The storyboard travels inside it: run `/show-me-how:video docs/show-me-how/<topic>/<topic>.mp4 make the ending shorter`, and only the changed lines are recorded again. (The recordings wait in `~/.show-me-how/` for a week, outside your repo.) While it works, everything else lives in a hidden folder that git does not see and that is deleted at the end.
 
 **Pick the narrator** in the command, or answer the one question it asks: `sarcastic` (default), `documentary`, `noir`, `hype`, `corporate`, `bedtime`, or `plain` for no jokes. Add `short` or `long` to change the length.
 

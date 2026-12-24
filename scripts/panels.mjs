@@ -18,11 +18,11 @@ async function main() {
   if (odd.length) throw new Error(`there is no --${odd.join(', --')}. Flags: ${FLAGS.map((f) => `--${f}`).join(' ')}`);
   if (typeof opt.panels !== 'string' || !(opt.lint || typeof opt.out === 'string')) { console.error('usage: panels.mjs --panels P.json --out DIR [--sheet S.png] [--only 2,4] [--cwd REPO] | --panels P.json --lint'); process.exit(2); }
   const P = await import('./lib/video/panels.mjs'), cwd = resolve(typeof opt.cwd === 'string' ? opt.cwd : process.cwd()), design = loadDesign(cwd);
-  const file = resolve(opt.panels), { book, errors, warnings } = P.readPanels(file);
+  const file = resolve(opt.panels), { book, source, errors, warnings } = P.readPanels(file);
   if (!errors.length) warnings.push(...P.lettersNote(book, design, cwd));
   if (opt.lint || errors.length) return say({ ok: !errors.length, errors, warnings });
   const only = typeof opt.only === 'string' ? opt.only.split(',').map(Number) : undefined;
-  const r = await P.drawPanels({ book, design, cwd, base: dirname(file), out: opt.out, only, sheet: typeof opt.sheet === 'string' ? opt.sheet : undefined });
+  const r = await P.drawPanels({ book, source, design, cwd, base: dirname(file), out: opt.out, only, sheet: typeof opt.sheet === 'string' ? opt.sheet : undefined });
   say({ ok: true, ...r, warnings: [...warnings, ...P.strangerNote(book, design)] });
 }
 

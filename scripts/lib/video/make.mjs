@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import sharp from 'sharp';
+import { pack, picturesOf } from '../source.mjs';
+import { fetchVoice } from '../work.mjs';
 import { drawRig, NEUTRAL, parseRig } from './rig.mjs';
 import { MOODS, STAGE } from './acts.mjs';
 import { makePen } from './draw.mjs';
@@ -30,11 +32,10 @@ export function withSets(sb) {
 }
 
 export function readStoryboard(file) {
-  let sb;
-  try { sb = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
-  sb = withSets(sb);
-  const { errors, warnings } = lintStoryboard(sb);
-  return { sb, errors, warnings };
+  let source;
+  try { source = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
+  const sb = withSets(source), { errors, warnings } = lintStoryboard(sb);
+  return { sb, source, errors, warnings };
 }
 
 const pickTts = (design, env) => detectTts({ pinned: design.video.tts, model: design.video.ttsModel, env });
@@ -79,14 +80,14 @@ function oddOnes(lines, voice) {
 
 // Records every spoken line into one file per line, named by its content: editing one joke
 // re-records one line. Returns { voice: { key: { seconds, words, file } }, ... }.
-export async function record({ sb, design, scratch, env = process.env, speakFn = speak }) {
+export async function record({ sb, design, scratch, env = process.env, speakFn = speak, home }) {
   const tts = pickTts(design, env), cast = casting(sb, design, tts), dir = join(scratch, 'voice');
   mkdirSync(dir, { recursive: true });
   const lines = spokenLines(sb), voice = {}, failed = [], warnings = [];
   const fileFor = (text) => join(dir, `${createHash('sha256').update(JSON.stringify([tts.name, tts.model, cast.voice, cast.style, text])).digest('hex').slice(0, 12)}.wav`);
   // One entry per different text: a line said twice is recorded once.
   // A recording that does not read (a run that died while writing it) counts as missing.
-  const usable = (file) => { try { return readWav(file).samples.length > 0; } catch { return false; } };
+  const usable = (file) => { fetchVoice(file, home); try { return readWav(file).samples.length > 0; } catch { return false; } };
   const missing = [...new Set(lines.map((l) => l.text))].map((text) => ({ text, out: fileFor(text) })).filter(({ out, text }) => {
     if (usable(out)) return false;
     if (hasWords(text)) return true;
@@ -152,10 +153,12 @@ async function loadImages(sb, base) {
       if (!st) throw new Error(`props.${id}: image "${p.src}" not found (looked in ${base})`);
       if (st.isSymbolicLink()) throw new Error(`props.${id}: image "${p.src}" is a link; put the picture itself in the storyboard's own folder`);
     }
-    const { data, info } = await sharp(file).resize({ width: 900, height: 700, fit: 'inside', withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const small = () => sharp(file).resize({ width: 900, height: 700, fit: 'inside', withoutEnlargement: true });
+    const { data, info } = await small().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     clearPaper(data, info.width, info.height);
     const png = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).trim().png().toBuffer({ resolveWithObject: true });
-    images.set(p.src, { href: `data:image/png;base64,${png.data.toString('base64')}`, w: png.info.width, h: png.info.height });
+    const copy = await small().toFormat(extname(file).slice(1).toLowerCase().replace('jpg', 'jpeg'), { quality: 92 }).toBuffer(); // for source.mjs
+    images.set(p.src, { copy, href: `data:image/png;base64,${png.data.toString('base64')}`, w: png.info.width, h: png.info.height });
   }
   return images;
 }
@@ -239,7 +242,8 @@ export async function preview({ sb, design, cwd, base, voice = {}, out, at, sing
   return { out, seconds: Number(timeline.seconds.toFixed(1)), times: shots.map((s) => Number(s.t.toFixed(2))), notes: [...lengthNote(sb, timeline.seconds), ...timeline.notes, ...layout.list()] };
 }
 
-export async function render({ sb, design, cwd, base, voice, music, out, scratch, width = 1920, seed = 1, onProgress, env = process.env }) {
+// `source` is the storyboard as it was written; the film carries it, see source.mjs.
+export async function render({ sb, source = sb, design, cwd, base, voice, music, out, scratch, width = 1920, seed = 1, onProgress, env = process.env }) {
   const ff = findFfmpeg({ env }); if (!ff.ok) throw new Error(ff.note);
   const timeline = compileTimeline(sb, withGuesses(sb, voice)), stage = await stageFor({ sb, design, cwd, base, env });
   const total = Math.ceil(timeline.seconds * FPS);
@@ -259,15 +263,18 @@ export async function render({ sb, design, cwd, base, voice, music, out, scratch
   // into a scratch file first: a render that fails half way must not eat the last good video
   const part = join(scratch, `movie-${process.pid}.mp4`);
   try { await encode({ frames: pages(timeline, stage), total, out: part, audio: wav, fps: FPS, width, ffmpeg: ff.bin, onProgress }); } finally { rmSync(wav, { force: true }); }
+  pack(part, { storyboard: source, files: picturesOf(stage.images) });
   try { copyFileSync(part, resolve(out)); } catch (e) {
     if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
     throw new Error(`${resolve(out)} cannot be replaced, most likely because a player has it open. Close it and render again, or take the finished video from ${part}`);
   }
   rmSync(part);
   const srt = join(dirname(resolve(out)), `${basename(out, extname(out))}.srt`);
-  // the last version's subtitles must not play over a film that no longer says anything
-  if (timeline.captions.length) writeFileSync(srt, toSrt(timeline.captions)); else rmSync(srt, { force: true });
-  return { out, srt: timeline.captions.length ? srt : null, seconds: Number(timeline.seconds.toFixed(2)), frames: total, bytes: statSync(out).size, sounds: cues.length, peakDb: mix.peakDb, rmsDb: mix.rmsDb, notes: [...lengthNote(sb, timeline.seconds), ...timeline.notes] };
+  // A file of subtitles is only worth having when they are not in the picture already, and the last
+  // version's must not play over a film that says something else now.
+  const wanted = !stage.captions && timeline.captions.length > 0;
+  if (wanted) writeFileSync(srt, toSrt(timeline.captions)); else rmSync(srt, { force: true });
+  return { out, srt: wanted ? srt : null, seconds: Number(timeline.seconds.toFixed(2)), frames: total, bytes: statSync(out).size, sounds: cues.length, peakDb: mix.peakDb, rmsDb: mix.rmsDb, notes: [...lengthNote(sb, timeline.seconds), ...timeline.notes] };
 }
 
 // Every expression and a few poses of the repo's own mascot, to check a `rig:` line by eye.

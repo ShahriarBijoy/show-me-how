@@ -47,4 +47,4 @@ Illustrate writes `docs/show-me-how/pr-N-<slug>/pr-N-<slug>.md`. After it finish
 1. A 5-line "what this PR does" summary.
 2. The image paths it produced.
 3. The doc path.
-4. How to share it: "Send `<slug>.html` to your reviewers, or drag the panels into a comment on the PR page." Do not suggest `gh pr comment`: a comment made that way cannot show pictures from this computer.
+4. How to share it: "Drag the panels into a comment on the PR page, or ask me for one HTML file to send to your reviewers." Do not suggest `gh pr comment`: a comment made that way cannot show pictures from this computer.

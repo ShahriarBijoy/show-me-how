@@ -37,7 +37,7 @@ Before any script call below: if `$PLUGIN/node_modules/sharp` or `$PLUGIN/node_m
 3. `node "$PLUGIN/scripts/slug.mjs" "<TOPIC>"` -> `SLUG`.
    - `DIR` = `<design.output.docs>` joined with `SLUG` with exactly one `/` between them (`output.docs` may end in `/`) (e.g. `docs/show-me-how/label-overlay`), or `OUTDIR` if the brief block has one.
    - `DOC` = `DIR/SLUG.md` (e.g. `docs/show-me-how/label-overlay/label-overlay.md`).
-   - `BOARD` = `DIR/SLUG.panels.json`. `SCRATCH` = `REPO/.show-me-how/SLUG`. Create `DIR` and `SCRATCH` (`mkdir -p`).
+   - `SCRATCH` = `REPO/.show-me-how/SLUG`, `BOARD` = `SCRATCH/panels.json`. `node "$PLUGIN/scripts/work.mjs" start --dir "SCRATCH" --cwd "REPO"` makes the work folder and hides it from git. Everything you write on the way goes in there; `DIR` only gets the finished page and its pictures.
 
 ## 1. Beats
 
@@ -104,10 +104,14 @@ Write `DOC` exactly in this shape — no `##` section headings; each panel is th
 
 Word budget: caption <=12 words, text <=40 words per panel; hook + Remember <=60 words together. Every panel gets a caption and a text — an image alone is not a beat. Plain language, no jargon dumps. Image links are relative to `DIR`, so no folder prefix, and use the real extension (`01.webp` by default).
 
-## 6. Export, clean up, finish
+## 6. Clean up, finish
 
-0. Export a shareable copy: `node "$PLUGIN/scripts/export.mjs" --doc "DOC"` writes `DIR/SLUG.html` with every panel inlined, so the storybook can be sent as one file and opened in any browser. Run it after every write of `DOC` and after every redraw: the pictures are inside it.
-1. Delete `SCRATCH` (only `REPO/.show-me-how/SLUG`, never `.show-me-how` itself). If deleting fails, say so in one line and continue.
-2. `DIR` must now contain only `SLUG.md`, `SLUG.html`, `SLUG.panels.json` and `NN.EXT` files. List it. Delete an `NN.EXT` left over from an earlier, longer version of this storybook. Delete only leftovers this plugin itself produces — `NN-*.png`, `NN-*.svg`, `README.md`, and a `raw/` folder from a v0.1 run. `SLUG.mp4`, `SLUG.srt` and `SLUG.storyboard.json` are the cartoon made by `/show-me-how:video`: leave them, no need to mention them. Anything else (other files, other folders) is the user's: leave it and tell them it is there.
+1. `node "$PLUGIN/scripts/work.mjs" clean --dir "SCRATCH" --made "DIR" --cwd "REPO"` deletes the work folder. Nothing is lost: every panel drawn in code carries what it was drawn from. (Skip this while an image model's panels are pending: the next run needs the folder.) `ok:false`: show the reason in one line and continue.
+2. `kept` in its JSON line is what is in `DIR` now: `SLUG.md` and the `NN.EXT` files. Delete an `NN.EXT` left over from an earlier, longer version of this storybook, and what version 0.1 left (`NN-*.png`, `NN-*.svg`, `README.md`, a `raw/` folder). `SLUG.mp4` is the cartoon made by `/show-me-how:video`: leave it, no need to mention it. `SLUG.html`, `SLUG.panels.json`, `SLUG.srt` and `SLUG.storyboard.json` come from versions before 0.8: say once that they are no longer needed and can be deleted, and leave them. Anything else is the user's: leave it and tell them it is there.
 3. `MODE=explain`: print the full contents of `DOC` in chat. `MODE=doc`: do not.
-4. Print: how many panels were drawn, the path to `DOC` and to `SLUG.html` ("send this one to share"), and "To change a picture or a caption, edit `SLUG.panels.json` or just tell me what is wrong." Then one last line: "Want it as a narrated cartoon? `/show-me-how:video <the same topic, path or PR number>`". Do not commit anything.
+4. Print: how many panels were drawn, the path to `DOC`, and "To change a picture or a caption, tell me what is wrong. To send it to somebody, ask me for one HTML file." Then one last line: "Want it as a narrated cartoon? `/show-me-how:video <the same topic, path or PR number>`". Do not commit anything.
+
+## Later: change it, or send it
+
+- Change a storybook that is already there: `start` the work folder as in step 0.3, then `node "$PLUGIN/scripts/work.mjs" open --from "DIR" --out "BOARD" --cwd "REPO"` gets the panels back out of the pictures. Edit `BOARD`, draw again (step 4, `--only` for the panels you touched), update `DOC` if a caption changed, and clean up (step 6). `ok:false`: panels from before 0.8 have their `SLUG.panels.json` next to them, copy that to `BOARD`; an image model's panels have no such file, so draw the one that has to change again from its caption in `DOC`.
+- One file to send: `node "$PLUGIN/scripts/export.mjs" --doc "DOC"` writes `DIR/SLUG.html` with every picture inside. Only when somebody asks for it.

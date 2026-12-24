@@ -32,12 +32,13 @@ Copy `$PLUGIN/templates/show-me-how.md` to `REPO/show-me-how.md` and edit in the
 ## 3. Dependencies, mascot, cartoons
 
 1. If `$PLUGIN/node_modules/sharp` or `$PLUGIN/node_modules/opentype.js` is missing, run `npm install --silent` with cwd `$PLUGIN`.
-2. Only for a mascot of their own: panels and cartoons are drawn in code, by a puppet. Turn the description into a rig line (see "Cast" in `$PLUGIN/skills/video/references/storyboard.md`) and write it as `rig:` under `## Video`. Then `node "$PLUGIN/scripts/video.mjs" mascot --out "REPO/.show-me-how/mascot.png" --cwd "REPO"` draws it in twelve poses. Look at it, improve the line until it resembles the description, show the user the picture and ask **one** question: "This is <name> as a puppet. (a) Good (b) Change something (c) I need my exact artwork." For (b) ask what, and draw it again. For (c) read "Setting one up" in `$PLUGIN/skills/illustrate/references/backends.md` and follow it; cartoons still use the puppet.
-3. Cartoons (`/show-me-how:video`): `node "$PLUGIN/scripts/video.mjs" check --cwd "REPO"` -> one JSON line. Show its `ffmpeg` and `voice` values. `ok:false` with `install`: ffmpeg is missing, say so in one line and run that command (about 80 MB, once, no admin rights). `ok:false` with `stderr`: a setting under `## Video` is wrong, fix it. If `needsKey` is true, say: "Cartoons will have text and music, but no narrator. For the narrator, get a free Gemini API key, it takes a minute:" and how to: create it at https://aistudio.google.com/apikey, then in Claude Code run `/plugin configure show-me-how@show-me-how`, paste it there and start a new session (Claude Code keeps it with its own login); in any other agent set `GEMINI_API_KEY` in the environment and restart the agent. Both are optional here: continue either way.
+2. `node "$PLUGIN/scripts/work.mjs" start --dir "REPO/.show-me-how/init" --cwd "REPO"` makes a work folder that git does not see.
+3. Only for a mascot of their own: panels and cartoons are drawn in code, by a puppet. Turn the description into a rig line (see "Cast" in `$PLUGIN/skills/video/references/storyboard.md`) and write it as `rig:` under `## Video`. Then `node "$PLUGIN/scripts/video.mjs" mascot --out "REPO/.show-me-how/init/mascot.png" --cwd "REPO"` draws it in twelve poses. Look at it, improve the line until it resembles the description, show the user the picture and ask **one** question: "This is <name> as a puppet. (a) Good (b) Change something (c) I need my exact artwork." For (b) ask what, and draw it again. For (c) read "Setting one up" in `$PLUGIN/skills/illustrate/references/backends.md` and follow it; cartoons still use the puppet.
+4. Cartoons (`/show-me-how:video`): `node "$PLUGIN/scripts/video.mjs" check --cwd "REPO"` -> one JSON line. Show its `ffmpeg` and `voice` values. `ok:false` with `install`: ffmpeg is missing, say so in one line and run that command (about 80 MB, once, no admin rights). `ok:false` with `stderr`: a setting under `## Video` is wrong, fix it. If `needsKey` is true, say: "Cartoons will have text and music, but no narrator. For the narrator, get a free Gemini API key, it takes a minute:" and how to: create it at https://aistudio.google.com/apikey, then in Claude Code run `/plugin configure show-me-how@show-me-how`, paste it there and start a new session (Claude Code keeps it with its own login); in any other agent set `GEMINI_API_KEY` in the environment and restart the agent. Both are optional here: continue either way.
 
 ## 4. Test panel
 
-`<docs>` is the `docs:` folder from the show-me-how.md just written (step 2). OUTDIR = `<docs>` with any trailing slash removed, plus `/_test` (no trailing slash, matching illustrate's DIR convention).
+OUTDIR = `REPO/.show-me-how/init/test`: this panel is only there to be looked at, so it stays out of the docs.
 
 Invoke the `illustrate` skill (`skills/illustrate/SKILL.md`) from its step 0, with this brief block:
 
@@ -54,7 +55,9 @@ Per illustrate step 0.3, OUTDIR is used as DIR instead of the slug-derived path.
 
 ## 5. Report
 
-Delete `REPO/.show-me-how/mascot.png` if you made it. Print exactly: the `show-me-how.md` path, the test image path, and these next commands:
+Show the user the test picture (`OUTDIR/01.webp`; give its path if you cannot show it) and ask **one** question with your harness's question tool: "This is how your pictures will look. (a) Good (b) Change something". For (b) change `show-me-how.md`, draw it again and ask again. No question tool or nobody to answer: go on.
+
+Then `node "$PLUGIN/scripts/work.mjs" clean --dir "REPO/.show-me-how/init" --made "REPO/show-me-how.md" --cwd "REPO"`: `show-me-how.md` is the only file this command leaves. Print exactly: its path, and these next commands:
 
 ```
 /show-me-how:explain <topic>
