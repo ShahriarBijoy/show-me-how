@@ -248,7 +248,7 @@ export async function render({ sb, design, cwd, base, voice, music, out, scratch
   const cues = []; for (const _ of pages(timeline, { ...stage, draw: false, cues })) { /* sound cues only */ }
   const { mixdown } = await import('./audio/mix.mjs');
   const mix = mixdown({
-    seconds: total / FPS, sfx: cues.sort((a, b) => a.t - b.t).filter((c) => c.t >= 0 && c.t < timeline.seconds), stops: timeline.hushes, music: { mood: music, seed, alone: pickTts(design, env).name === 'silent' },
+    seconds: total / FPS, sfx: cues.sort((a, b) => a.t - b.t).filter((c) => c.t >= 0 && c.t < timeline.seconds), stops: timeline.hushes, music: { mood: music, changes: sb.music === undefined && design.video.music === 'off' ? [] : timeline.music, seed, alone: pickTts(design, env).name === 'silent' },
     narration: timeline.lines.filter((l) => voice[l.key]?.file).map((l) => ({ t: l.t0, ...readWav(voice[l.key].file) })),
   });
   mkdirSync(scratch, { recursive: true }); mkdirSync(dirname(resolve(out)), { recursive: true });

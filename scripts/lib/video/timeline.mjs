@@ -116,8 +116,10 @@ function compileScene(sc, si, t0, voice, notes) {
 export function compileTimeline(sb, voice) {
   const scenes = [], notes = [];
   let t = 0;
+  const music = []; // when a scene brings its own tune, which then plays on
   if (sb.titleCard !== false) { scenes.push({ kind: 'title', t0: 0, t1: TITLE_SECONDS, text: sb.title, sub: sb.subtitle, transition: 'cut', lines: [], hushes: [] }); t = TITLE_SECONDS; }
   sb.scenes.forEach((sc, si) => {
+    if (sc.music !== undefined) music.push({ t, mood: sc.music || 'none' });
     if (sc.card) {
       const v = sc.card.say ? voice[lineKey(si, 0)] : null, T = Math.max(sc.card.for ?? 1.5, v ? v.seconds + 0.6 : 0);
       scenes.push({ kind: 'card', t0: t, t1: t + T, text: sc.card.text, sub: sc.card.sub, transition: sc.transition ?? 'cut', lines: v ? [{ key: lineKey(si, 0), t0: t + 0.25, t1: t + 0.25 + v.seconds, text: sc.card.say, words: v.words }] : [], hushes: [] });
@@ -134,7 +136,7 @@ export function compileTimeline(sb, voice) {
   // a caption ends with its scene, and never runs into the next one
   const captions = scenes.flatMap((s) => s.lines.flatMap(captionChunks).map((c) => ({ ...c, t1: Math.min(c.t1, s.t1) })));
   captions.forEach((c, i) => { const n = captions[i + 1]; if (n) c.t1 = Math.min(c.t1, n.t0); });
-  return { title: sb.title, seconds: t, scenes, lines, captions, hushes: scenes.flatMap((s) => s.hushes), notes };
+  return { title: sb.title, seconds: t, scenes, lines, captions, hushes: scenes.flatMap((s) => s.hushes), music, notes };
 }
 
 // Splits a line into caption-sized pieces: one sentence at a time, long sentences between phrases

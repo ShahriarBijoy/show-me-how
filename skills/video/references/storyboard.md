@@ -50,7 +50,7 @@ One JSON file. The voice is the clock: each beat lasts as long as its spoken lin
 | `title`, `subtitle` | opening card (about 2 s). Title under 6 words. |
 | `length` | the length you are aiming for, in seconds (30, 60, 100). `preview` compares. |
 | `tone` | narrator preset. `voice` (a Google voice name) and `style` (one short sentence on delivery) override it. |
-| `music` | `sneaky curious noir hype muzak lullaby none`; default comes with the tone |
+| `music` | `sneaky curious bright noir hype muzak lullaby none`; default comes with the tone. A scene can have its own `music`, which plays on from there: `sneaky` while it goes wrong, `bright` from the fix on |
 | `captions` | `false` turns them off |
 | `remember` | the one gotcha, shown on the end card, under 40 characters |
 | `outro.say` | what the narrator says over it |

@@ -60,7 +60,7 @@ const badNumber = (v, min, max) => (v === undefined || (typeof v === 'number' &&
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const FIELDS = {
   storyboard: ['title', 'subtitle', 'titleCard', 'length', 'cast', 'sets', 'scenes', 'remember', 'outro', 'tone', 'voice', 'style', 'mood', 'music', 'captions'],
-  scene: ['id', 'actors', 'props', 'beats', 'card', 'place', 'tint', 'camera', 'transition', 'hold', 'set'],
+  scene: ['id', 'actors', 'props', 'beats', 'card', 'place', 'tint', 'camera', 'transition', 'hold', 'set', 'music'],
   beat: ['say', 'do', 'lead', 'pause', 'hush'],
 };
 
@@ -85,7 +85,8 @@ export function lintStoryboard(sb) {
   if (sb.tone && !Object.hasOwn(TONES, sb.tone)) err('tone', `unknown tone "${sb.tone}".${oneOf(sb.tone, Object.keys(TONES))}`);
   if (sb.length !== undefined && !(sb.length >= 10 && sb.length <= 300)) err('length', 'is the length you are aiming for in seconds, 10..300');
   if (sb.captions !== undefined && typeof sb.captions !== 'boolean') err('captions', 'must be true or false, without quotes');
-  if (sb.music !== undefined && sb.music !== false && !['none', ...MUSIC_MOODS].includes(sb.music)) err('music', `unknown music "${sb.music}".${oneOf(sb.music, ['none', ...MUSIC_MOODS])}`);
+  const checkMusic = (where, music) => { if (music !== undefined && music !== false && !['none', ...MUSIC_MOODS].includes(music)) err(where, `unknown music "${music}".${oneOf(music, ['none', ...MUSIC_MOODS])}`); };
+  checkMusic('music', sb.music);
   if (sb.outro !== undefined && !isObject(sb.outro)) err('outro', 'must be an object: { "say": "the last line" }');
   if (sb.outro?.say !== undefined && typeof sb.outro.say !== 'string') err('outro.say', 'must be text in quotes');
   const cast = Object.keys(castOf(sb));
@@ -94,7 +95,7 @@ export function lintStoryboard(sb) {
   sb.scenes.forEach((sc, si) => {
     if (!isObject(sc)) { err(`scenes[${si}]`, 'must be an object with "actors", "props" and "beats"'); return; }
     const S = `scenes[${si}]${sc.id ? ` (${sc.id})` : ''}`;
-    unknown(S, sc, 'scene');
+    unknown(S, sc, 'scene'); checkMusic(S, sc.music);
     const hold = badNumber(sc.hold, 0, 30); if (hold) err(S, `"hold" ${hold}`);
     for (const list of ['actors', 'props']) if (sc[list] !== undefined && !isObject(sc[list])) { err(`${S}.${list}`, 'must be an object: { "<id>": { ... } }'); return; }
     if (sc.transition && !TRANSITIONS.includes(sc.transition)) err(S, `unknown transition "${sc.transition}".${oneOf(sc.transition, TRANSITIONS)}`);
