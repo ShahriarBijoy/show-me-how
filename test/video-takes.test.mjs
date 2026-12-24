@@ -34,10 +34,12 @@ const near = (parts, truth) => parts.forEach((p, i) => { assert.ok(Math.abs(p.t0
 const heard = (file) => { const { samples } = readWav(file); let n = 0; for (let i = 1; i < samples.length; i++) if (samples[i - 1] < 0 && samples[i] >= 0) n++; const loud = samples.filter((v) => Math.abs(v) > 0.01).length / RATE; return LINES[Math.round((n / loud - 150) / 40)]; };
 
 test('a script read in one go is cut back into its lines', () => {
-  for (const o of [{}, { inner: 0.95, outer: 0.95 }, { inner: 0, outer: 0.8 }]) {
+  for (const o of [{}, { inner: 0.95, outer: 0.95 }, { inner: 0, outer: 2.4 }, { inner: 1.2, outer: 2.4 }]) {
     const { samples, truth } = narrate(LINES, o), { parts, sure } = splitTake(LINES, samples, RATE);
     assert.equal(sure, true, JSON.stringify(o)); near(parts, truth);
   }
+  // no pause after a sentence and short ones between lines: that could also be two lines run together, so it may doubt
+  const { samples, truth } = narrate(LINES, { inner: 0, outer: 0.8 }); near(splitTake(LINES, samples, RATE).parts, truth);
 });
 
 // The pauses of real takes, played by a tone: tones have no breath and no words, only timing.
@@ -119,15 +121,15 @@ test('a take that cannot be cut is read again in halves, and every line still ge
   lines.forEach((l) => assert.equal(heard(l.out), l.text));
 });
 
-test('one doubtful cut costs one more request, for the two lines beside it', async () => {
+test('one doubtful cut costs one more request, for the lines beside it', async () => {
   // "Four hundred times." is said after a short break and followed by a long one, so it could belong to either line
   let n = 0; const dir = scratch(), calls = [], speakFn = async ({ text, out }) => {
-    const texts = text.split(PAUSES); calls.push(texts); const plain = narrate(texts, { outer: 1.5 });
-    if (n++ === 0) { const { samples, truth } = plain, s = Math.round((truth[2].t0 - 1.2) * RATE), said = Math.round((estimateSeconds('Four hundred times.') + 1.2) * RATE); samples.copyWithin(s, s + 1.2 * RATE, s + said); samples.fill(0, s + said - 1.2 * RATE, s + said); }
+    const texts = text.split(PAUSES); calls.push(texts); const plain = narrate(texts, { outer: 2.4 });
+    if (n++ === 0) { const { samples, truth } = plain, s = Math.round((truth[2].t0 - 1.7) * RATE), said = Math.round((estimateSeconds('Four hundred times.') + 1.7) * RATE); samples.copyWithin(s, s + 1.7 * RATE, s + said); samples.fill(0, s + said - 1.7 * RATE, s + said); }
     writeWav(out, plain.samples, RATE); return { ok: true, backend: 'gemini-api', out, estimatedUsd: 0.01 };
   };
   const lines = LINES.map((text, i) => ({ text, out: join(dir, `${i}.wav`) })), r = await speakTake({ lines, speakFn, backend: 'gemini-api' });
-  assert.deepEqual(calls, [LINES, LINES.slice(1, 3)]); assert.equal(r.requests, 2);
+  assert.equal(r.requests, 2); assert.deepEqual(calls[0], LINES); assert.deepEqual(calls[1].slice(0, 2), LINES.slice(1, 3)); assert.ok(calls[1].length <= 3, 'the lines further away are kept');
   assert.ok(r.results.every((x) => x.ok)); assert.equal(r.results.reduce((s, x) => s + (x.estimatedUsd ?? 0), 0).toFixed(2), '0.02');
   lines.forEach((l) => assert.equal(heard(l.out), l.text));
 });
@@ -138,6 +140,39 @@ test('a narrator who skips a line is caught: every line still gets its own words
     const lines = LINES.map((text, i) => ({ text, out: join(dir, `${i}.wav`) })), r = await speakTake({ lines, speakFn, backend: 'gemini-api' });
     assert.ok(r.requests > 1); lines.forEach((l) => assert.equal(heard(l.out), l.text, `line ${k} skipped`));
   }
+});
+
+test('a line that was not said, or was run into the next one, never lends its file to another line', async () => {
+  const four = ['One price, one walk.', 'The cache is fast.', 'The cache is wrong.', 'The queue is long. The printer is slow.'], two = ['The queue is long. The printer is slow.', 'The cache is fast.'], comma = ['One price, one walk.', 'Four hundred times. Per minute.'];
+  // [script, what is really said: { text, line it belongs to, pause before it }]
+  const faults = { 'four lines, the first not said, 1.5 s': [four, [[four[1], 1, 0], [four[2], 2, 1.5], ['The queue is long.', 3, 1.5], ['The printer is slow.', 3, 0.6]]], 'the same, 2.3 s': [four, [[four[1], 1, 0], [four[2], 2, 2.3], ['The queue is long.', 3, 2.3], ['The printer is slow.', 3, 0.6]]],
+    'two lines, the second not said': [two, [['The queue is long.', 0, 0], ['The printer is slow.', 0, 0.6]]], 'two lines run together': [comma, [['One price,', 0, 0], ['one walk.', 0, 0.35], ['Four hundred times. Per minute.', 1, 0]]] };
+  for (const [name, [texts, said]] of Object.entries(faults)) {
+    let t = 0; const at = said.map(([text, line, pause]) => { t += pause; const t0 = t; t += estimateSeconds(text); return { line, t0, t1: t }; }), x = new Float32Array(Math.round((t + 0.2) * RATE)); for (const a of at) x.set(hum(a.t1 - a.t0, 200), Math.round(a.t0 * RATE));
+    splitTake(texts, x, RATE).parts.forEach((p, line) => { if (!p.sure) return; const own = at.filter((a) => a.line === line); assert.ok(own.length && Math.abs(p.t0 - own[0].t0) < 0.05 && Math.abs(p.t1 - own.at(-1).t1) < 0.05, `${name}: line ${line} is trusted at ${p.t0.toFixed(2)}-${p.t1.toFixed(2)}`); });
+  }
+});
+
+test('a last word said very quietly is not cut off', () => {
+  const texts = ['For six hours, the shop sold a sofa.', 'Everyone was very happy, except accounting.', 'So now the note has an expiry date.'];
+  for (const db of [18, 22, 24, 27, 30]) {
+    const x = new Float32Array(16 * RATE), put = (t0, text, gain = 1) => { const h = hum(estimateSeconds(text), 200).map((v) => v * gain); x.set(h, Math.round(t0 * RATE)); return t0 + estimateSeconds(text); };
+    let t = put(0, texts[0]); t = put(t + 2.4, 'Everyone was very happy,'); const end = put(t + 0.6, 'except accounting.', 10 ** (-db / 20)); put(end + 2.4, texts[2]);
+    const p = splitTake(texts, x, RATE).parts[1]; assert.ok(!p.sure || Math.abs(p.t1 - end) < 0.05, `${db} dB down: trusted, but it ends at ${p.t1.toFixed(2)} and not at ${end.toFixed(2)}`);
+  }
+});
+
+test('what the voice reports about a take is passed on, and says which lines it is about', async () => {
+  const dir = scratch(), warned = (n) => async ({ text, out }) => { const texts = text.split(PAUSES); writeWav(out, narrate(texts).samples, RATE); return { ok: true, backend: 'gemini-api', out, ...(texts.length === n ? { warning: 'clip is odd' } : {}) }; };
+  assert.deepEqual((await record({ sb: board(LINES), design, scratch: dir, env, speakFn: warned(5) })).warnings, [`"${LINES[0]}" and 4 more, read together: clip is odd`]);
+  let n = 0; const again = async ({ text, out }) => { const texts = text.split(PAUSES), last = texts.length === 1; writeWav(out, narrate(n++ ? texts : texts.slice(0, 4).concat(LINES[4].repeat(4)), { outer: 2 }).samples, RATE); return { ok: true, backend: 'gemini-api', out, ...(last ? { warning: 'clip is odd' } : {}) }; };
+  const r = await record({ sb: board(LINES), design, scratch: scratch(), env, speakFn: again });
+  assert.deepEqual(r.warnings, [`"${LINES[4]}": clip is odd`]);
+});
+
+test('a code that takes long to say is not reported as odd', async () => {
+  const code = 'Error 0x80070005.', speakFn = async ({ text, out }) => { const texts = text.split(PAUSES); writeWav(out, texts.includes(code) ? hum(4, 200) : narrate(texts).samples, RATE); return { ok: true, backend: 'gemini-api', out }; }, dir = scratch();
+  await record({ sb: board(LINES), design, scratch: dir, env, speakFn }); assert.deepEqual((await record({ sb: board([...LINES, code]), design, scratch: dir, env, speakFn })).warnings, []);
 });
 
 test('a recording that takes far too long for its words is reported by name', async () => {

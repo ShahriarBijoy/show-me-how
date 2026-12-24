@@ -24,11 +24,13 @@ export function planTakes(lines, limit = TAKE_WORDS) {
 // the phrases of the script is weighed: does each phrase take about as long as its words need, and is
 // each silence as long as this narrator's silences of that kind (comma, sentence, line)? How long
 // those are is learned from the take itself. The answer is a chance per cut, not a yes or no.
-// Tried on 22 takes in 9 voices (308 lines, 2026-12): no line it kept was cut in the wrong place, and
-// it asked for one line in seven again, nearly all of them in the slowest voices.
+// Tried on 26 takes in 9 voices (364 lines, 2026-12): no line it kept was cut in the wrong place, and
+// it asked for one line in five again, most of them in the slowest voices.
 const SURE = 0.97;
 const CAUTION = 2.5; // the evidence is less independent than the sums below assume, so it counts for less
 const NONE = { comma: 0.35, sentence: 0.05 }; // how often a narrator leaves no pause there
+const MISTAKE = 2.5; // what it costs to believe that a line was not said, or was run into the next one
+const HOPELESS = 12; // a step this unlikely is not worth following
 const MOST = 16; // phrases said in one go, or silences in one phrase, at most
 const STRAY = { often: 0.06, mean: Math.log(0.24), sd: 0.35 }; // a short silence in the middle of a phrase
 
@@ -55,17 +57,23 @@ function deal(phrases, spoken, gaps, habits) {
   const said = [0]; for (const p of phrases) said.push(said.at(-1) + p.weight);
   const pace = spoken[M] / said[N], stray = [0]; for (const g of gaps) stray.push(stray.at(-1) + bell(g, [STRAY.mean, STRAY.sd]) - Math.log(STRAY.often) / CAUTION);
   const before = grid(), after = grid(), steps = []; before[0][0] = after[N][M] = 0;
-  // phrases m..n-1 are said in stretches i..j-1, with a pause after them
-  for (let n = 1; n <= N; n++) for (let m = n - 1, joined = 0; m >= Math.max(0, n - MOST); m--) {
-    if (m < n - 1) { if (phrases[m].after === 'line') break; joined -= Math.log(NONE[phrases[m].after]) / CAUTION; }
-    const need = (said[n] - said[m]) * pace;
-    for (let j = n === N ? M : 1; j <= (n === N ? M : M - 1); j++) for (let i = Math.max(0, j - MOST); i < j; i++) {
-      if (before[m][i] === Infinity) continue;
-      const took = spoken[j] - spoken[i], cost = joined + bell(took, [need, 0.15 + 0.22 * need]) + (j - i - 1) * Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (n < N ? bell(gaps[j - 1], habits[phrases[n - 1].after]) : 0);
-      steps.push([m, i, n, j, cost]); before[n][j] = either(before[n][j], before[m][i] + cost);
+  const step = (m, i, n, j, cost) => { if (cost > HOPELESS || before[m][i] === Infinity) return; steps.push(m, i, n, j, cost); before[n][j] = either(before[n][j], before[m][i] + cost); };
+  for (let n = 1; n <= N; n++) {
+    const closes = phrases[n - 1].after === 'line';
+    // a line that was not said at all
+    if (closes) { let m = n - 1; while (m && phrases[m - 1].after !== 'line') m--; for (let j = 0; j <= M; j++) step(m, j, n, j, MISTAKE); }
+    // phrases m..n-1 are said in stretches i..j-1, with a pause after them
+    for (let m = n - 1, joined = 0, commas = 0; m >= Math.max(0, n - MOST); m--) {
+      const kind = m < n - 1 && phrases[m].after;
+      if (kind === 'line') joined += MISTAKE; else if (kind && (kind !== 'comma' || commas++ < 3)) joined -= Math.log(NONE[kind]) / CAUTION; // who runs through three commas runs through the whole list
+      const need = (said[n] - said[m]) * pace;
+      for (let j = n === N ? M : 1; j <= (closes ? M : M - 1); j++) for (let i = j - 1; i >= Math.max(0, j - MOST); i--) {
+        const took = spoken[j] - spoken[i]; if (took > 3 * need + 2) break; // hopeless, and so is anything longer
+        step(m, i, n, j, joined + bell(took, [need, 0.15 + 0.22 * need]) + (j - i - 1) * Math.log(took) / CAUTION + stray[j - 1] - stray[i] + (j < M ? bell(gaps[j - 1], habits[phrases[n - 1].after]) : 0));
+      }
     }
   }
-  for (const [m, i, n, j, cost] of steps.reverse()) after[m][i] = either(after[m][i], after[n][j] + cost);
+  for (let k = steps.length - 5; k >= 0; k -= 5) { const m = steps[k], i = steps[k + 1]; after[m][i] = either(after[m][i], after[steps[k + 2]][steps[k + 3]] + steps[k + 4]); }
   return { pace, chance: (n, j) => Math.exp(before[N][M] - before[n][j] - after[n][j]) || 0 };
 }
 
@@ -89,9 +97,14 @@ export function splitTake(texts, samples, sampleRate) {
     }));
   }
   const cuts = ends.slice(0, -1).map((n) => gaps.map((_, j) => ({ j: j + 1, chance: dealt.chance(n, j + 1) })).reduce((a, b) => (b.chance > a.chance ? b : a)));
-  // The cut is made in the silence, but a word may start or end more quietly than speech was looked for above.
-  const loose = speechRegions(samples, sampleRate, { minGap: 0.16 }), around = (t) => loose.find(([a, b]) => a <= t + 0.02 && b >= t - 0.02) ?? [t, t];
+  // The cut is made in the silence, but a line may start or end more quietly than speech was looked for
+  // above: the "s" of "walks", or a last word said under the breath after a pause. Such a sound goes
+  // to the line it is nearest to. Breaths do not count, unless the script asks for a sigh.
+  const quiet = [samples, removeBreaths(texts.join(' '), samples, sampleRate)].map((x) => speechRegions(x, sampleRate, { minGap: 0.16 }));
   const starts = [0, ...cuts.map((c) => c.j), M], middle = (j) => (j === 0 ? 0 : j === M ? samples.length / sampleRate : (speech[j - 1][1] + speech[j][0]) / 2);
+  const near = (t, from, to) => [...quiet[0].filter(([a, b]) => a <= t + 0.02 && b >= t - 0.02), ...quiet[1].filter(([a, b]) => b - a >= 0.08 && (a + b) / 2 > Math.max(from, t - 1) && (a + b) / 2 < Math.min(to, t + 1))];
+  const opening = (j) => Math.max(middle(j), Math.min(speech[j][0], ...near(speech[j][0], middle(j), speech[j][0]).map(([a]) => a)));
+  const closing = (j) => Math.min(middle(j), Math.max(speech[j - 1][1], ...near(speech[j - 1][1], speech[j - 1][1], middle(j)).map(([, b]) => b)));
   // A cut in a silence much shorter than the others was only made there because there was nowhere
   // better: a line may be missing, so the lines around it have to prove themselves.
   const pauses = cuts.map((c) => gaps[c.j - 1]), short = [...pauses].sort((a, b) => a - b)[pauses.length >> 1] + Math.log(0.4), limit = pauses.some((g) => g < short) ? 1 : 1.7;
@@ -100,8 +113,10 @@ export function splitTake(texts, samples, sampleRate) {
     const from = starts[k], to = starts[k + 1]; if (to <= from) return { t0: 0, t1: 0, sure: false };
     // a line read much faster or slower than the rest has lost words, or has somebody else's
     const need = phrases.reduce((s, p) => s + (p.line === k ? p.weight : 0), 0) * dealt.pace, odd = Math.abs(spoken[to] - spoken[from] - need) > limit * (0.25 + 0.25 * need);
-    return { t0: Math.max(around(speech[from][0])[0], middle(from)), t1: Math.min(around(speech[to - 1][1])[1], middle(to)), sure: !odd && good(cuts[k - 1], k - 1) && good(cuts[k], k) };
+    return { t0: opening(from), t1: closing(to), sure: !odd && good(cuts[k - 1], k - 1) && good(cuts[k], k) };
   });
+  // Something short and loud in no line at all: a click, or a "Yes." It is not worth guessing whose.
+  for (const [a, b] of speechRegions(samples, sampleRate, { minGap: 0.16, dropDb: 18 })) if (b - a >= 0.08 && !parts.some((p) => p.t0 <= a && p.t1 >= b)) parts.forEach((p, k) => { if ((parts[k - 1]?.t1 ?? 0) <= b && (parts[k + 1]?.t0 ?? Infinity) >= a) p.sure = false; });
   return { parts, sure: parts.every((p) => p.sure) };
 }
 
@@ -122,20 +137,20 @@ function join(clips, sampleRate) {
   return out;
 }
 
-// lines: [{ text, out }] -> { requests, results }, one result per line in the shape speak() returns.
+// lines: [{ text, out }] -> { requests, results, warnings }, one result per line in the shape speak() returns.
 // Lines that cannot be cut out with confidence are read again, together, and only those: a request
 // or two more, but no line ever lands on somebody else's picture.
 export async function speakTake({ lines, speakFn = speak, ...voice }) {
   if (lines.length === 1) {
     const [{ text, out }] = lines, r = await speakFn({ ...voice, text, out });
     if (r.ok && voice.backend !== 'system') { const { samples, sampleRate } = readWav(out); writeWav(out, polish(text, samples, sampleRate), sampleRate); }
-    return { requests: 1, results: [r] };
+    return { requests: 1, results: [r], warnings: r.warning ? [`"${text}": ${r.warning}`] : [] };
   }
   const file = lines[0].out.replace(/(\.wav)?$/i, `-take${lines.length}.wav`), pieces = piecesOf(lines), text = pieces.map((p) => p.text).join(PAUSE), results = Array(lines.length);
   let r;
   try {
     r = await speakFn({ ...voice, text, out: file });
-    if (!r.ok) return { requests: 1, results: lines.map(() => r) };
+    if (!r.ok) return { requests: 1, results: lines.map(() => r), warnings: [] };
     const { samples, sampleRate } = readWav(file), { parts } = splitTake(pieces.map((p) => p.text), samples, sampleRate);
     lines.forEach(({ out }, i) => {
       const own = pieces.flatMap((p, k) => (p.line === i ? [{ ...p, ...parts[k] }] : [])); if (!own.every((p) => p.sure)) return;
@@ -144,13 +159,15 @@ export async function speakTake({ lines, speakFn = speak, ...voice }) {
     });
   } finally { rmSync(file, { force: true }); }
   const left = lines.flatMap((_, i) => (results[i] ? [] : [i])), half = Math.ceil(left.length / 2);
+  // a take of which nothing was kept has nothing to warn about
+  const warnings = r.warning && left.length < lines.length ? [`"${lines[0].text}" and ${lines.length - 1} more, read together: ${r.warning}`] : [];
   let requests = 1;
   // nothing usable at all: a shorter take is easier to tell apart
   for (const part of left.length < lines.length ? [left] : [left.slice(0, half), left.slice(half)]) {
     if (!part.length) continue;
     const again = await speakTake({ ...voice, speakFn, lines: part.map((i) => lines[i]) });
-    requests += again.requests; part.forEach((i, k) => { results[i] = again.results[k]; });
+    requests += again.requests; warnings.push(...again.warnings); part.forEach((i, k) => { results[i] = again.results[k]; });
   }
   results[0] = { ...results[0], estimatedUsd: (results[0].estimatedUsd ?? 0) + (r.estimatedUsd ?? 0) };
-  return { requests, results };
+  return { requests, results, warnings };
 }

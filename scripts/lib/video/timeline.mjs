@@ -147,7 +147,7 @@ const CLAUSE = /^(and|or|but|so|because|that|which|who|when|while|where|if|until
 const PHRASE = /^(for|with|to|from|in|on|at|by|into|than|as|about|without|like)$/i;
 // How much it hurts to break a caption after word i.
 function seam(words, i) {
-  const [z, a, b, c] = [-1, 0, 1, 2].map((k) => words[i + k]?.word ?? ''), num = (w) => NUMBER.test(w), and = (w) => /^and$/i.test(w);
+  const [z, a, b, c] = [-1, 0, 1, 2].map((k) => (words[i + k]?.word ?? '').replace(/^[^\p{L}\p{N}\u2013\u2014]+/u, '')), num = (w) => NUMBER.test(w), and = (w) => /^and$/i.test(w);
   if (/[,\u2013\u2014]["')]*$/.test(a)) return 0;
   if ((num(a) && (num(b) || (and(b) && num(c)))) || (and(a) && num(z) && num(b))) return 9; // "five hundred / and sixty"
   if (LITTLE.test(a)) return 6; // "the / price"

@@ -11,9 +11,9 @@ import { castOf, lintStoryboard } from './storyboard.mjs';
 import { compileTimeline, spokenLines, toSrt } from './timeline.mjs';
 import { pages } from './page.mjs';
 import { contactSheet, encode, findFfmpeg, still } from './render.mjs';
-import { alignWords } from './audio/align.mjs';
+import { alignWords, weigh } from './audio/align.mjs';
 import { planTakes, speakTake } from './audio/takes.mjs';
-import { hasWords } from './audio/text.mjs';
+import { hasWords, tokenize } from './audio/text.mjs';
 import { detectTts, estimateSeconds, plainText, speak } from './audio/tts.mjs';
 import { resolveTone, resolveVoice } from './audio/voices.mjs';
 import { readWav, writeWav, RATE } from './audio/wav.mjs';
@@ -72,7 +72,7 @@ export function missingLetters({ sb, design, cwd, env = process.env }) {
 // A clip far off the pace of the others has words missing, or words that are not its own. Nobody reads
 // along while a video is made, so it is named. (A list, one word at a time, takes twice as long as usual.)
 function oddOnes(lines, voice) {
-  const said = [...new Map(lines.filter((l) => voice[l.key] && hasWords(l.text)).map((l) => [l.text, { ...voice[l.key], text: l.text, usual: estimateSeconds(l.text) }])).values()];
+  const said = [...new Map(lines.filter((l) => voice[l.key] && hasWords(l.text)).map((l) => [l.text, { ...voice[l.key], text: l.text, usual: Math.max(estimateSeconds(l.text), 0.24 * tokenize(l.text).tokens.reduce((n, t) => n + weigh(t.word), 0)) }])).values()]; // by its letters as well: "0x80070005" is one word
   const pace = said.map((l) => l.seconds / l.usual).sort((a, b) => a - b)[said.length >> 1], off = ({ seconds, usual }) => Math.abs(seconds - usual * pace) > 1.5 && (seconds > usual * pace * 2.5 || seconds < usual * pace * 0.4);
   return said.length < 3 ? [] : said.filter(off).map((l) => `"${l.text}" takes ${l.seconds.toFixed(1)} s, but at the pace of the other lines it should take ${(l.usual * pace).toFixed(1)} s: listen to ${l.file}, and delete it to have it read again`);
 }
@@ -103,7 +103,8 @@ export async function record({ sb, design, scratch, env = process.env, speakFn =
       const take = takes[next++];
       const r = await speakTake({ lines: take, speakFn, backend: tts.name, voice: cast.voice, style: cast.style, model: tts.model, env });
       requests += r.requests;
-      r.results.forEach((x, i) => { if (x.ok) fresh++; else wrong.set(take[i].text, x.stderr); usd += x.estimatedUsd ?? 0; if (x.warning) warnings.push(`"${take[i].text}"${take.length > 1 ? ` and the ${take.length - 1} lines after it` : ''}: ${x.warning}`); });
+      r.results.forEach((x, i) => { if (x.ok) fresh++; else wrong.set(take[i].text, x.stderr); usd += x.estimatedUsd ?? 0; });
+      warnings.push(...r.warnings);
     }
   };
   await Promise.all(Array.from({ length: VOICE_LANES }, work));

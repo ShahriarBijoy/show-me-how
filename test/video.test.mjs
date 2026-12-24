@@ -136,6 +136,7 @@ test('a long sentence breaks between phrases, never inside a number or after a l
   assert.deepEqual(split('The shop sold a nine thousand dollar sofa for the price of a chair.'), ['The shop sold a nine thousand dollar sofa', 'for the price of a chair.']);
   assert.deepEqual(split('And when a price changes, the database sends the cache a message.'), ['And when a price changes,', 'the database sends the cache a message.']);
   assert.deepEqual(split('The alarm that was supposed to tell us was also in the queue.'), ['The alarm that was supposed to tell us', 'was also in the queue.']);
+  for (const sum of ['$5 million', '€40 thousand', '~3 hundred', '“five hundred']) assert.ok(split(`Somebody had quietly spent ${sum} worth of chairs, sofas and tables.`).some((p) => p.includes(sum)), sum);
   for (const s of ['Every request walks all the way to the database and asks for the same price again.', 'Nobody had looked at the dashboard since the week in which somebody built the dashboard.', 'It keeps a copy of the answer on a sticky note so that it does not have to walk there twice.', 'Orders wait in the queue until the printer is ready to take the next one from the front.']) {
     const parts = split(s); assert.equal(parts.join(' '), s);
     for (const p of parts) assert.ok(p.length <= 52 && p.split(' ').length > 2, `"${p}" in ${JSON.stringify(parts)}`);
