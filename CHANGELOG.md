@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/ShahriarBijoy/show-me-how/compare/v0.7.1...v0.8.0) (2026-12-24)
+
+
+### Features
+
+* a run leaves only its result, and music people can hear ([#16](https://github.com/ShahriarBijoy/show-me-how/issues/16)) ([722534c](https://github.com/ShahriarBijoy/show-me-how/commit/722534cd2a56d6a193f04769b8df0099928b32ab))
+
 ## [0.7.1](https://github.com/ShahriarBijoy/show-me-how/compare/v0.7.0...v0.7.1) (2026-12-24)
 
 
