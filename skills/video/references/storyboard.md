@@ -48,7 +48,7 @@ One JSON file. The voice is the clock: each beat lasts as long as its spoken lin
 | Field | Meaning |
 |---|---|
 | `title`, `subtitle` | opening card (about 2 s). Title under 6 words. |
-| `length` | the length you are aiming for, in seconds (30, 60, 100). `preview` compares. |
+| `length` | only when somebody asked for a length: the seconds to aim for, up to 600. `lint` and `preview` compare. Without it the film is as long as its script. |
 | `tone` | narrator preset. `voice` (a Google voice name) and `style` (one short sentence on delivery) override it. |
 | `music` | `sneaky curious bright noir hype muzak lullaby none`; default comes with the tone. A scene can have its own `music`, which plays on from there: `sneaky` while it goes wrong, `bright` from the fix on |
 | `captions` | `false` turns them off |

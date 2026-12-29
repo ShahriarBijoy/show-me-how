@@ -4,18 +4,22 @@ The format is a double act. **The narrator** is off screen, knows everything, an
 
 ## Build it in this order
 
-1. **Explain first.** Write the script with no jokes in it. If that version does not teach the thing, stop and fix that; no joke will.
+1. **Explain first.** That is `lesson.md`: the story with no jokes in it. If that version does not teach the thing, stop and fix that; no joke will.
 2. **Then bend each line** until it is dry. Keep the fact in the sentence. A joke that needs its own sentence is usually cut.
 3. **Then give the mascot something to do** that makes the line truer, or that proves it wrong.
 
+A joke that costs clarity goes, and so does one that takes the place of a fact.
+
 The test at the end: remove the sarcasm and the video still explains the thing correctly. Remove the narrator and the pictures still tell the story.
 
-## The shape (4-7 scenes)
+## The shape
+
+A film of one minute has 4-7 scenes. A longer one has as many as its ideas need: "How it works" is then several scenes, one for each part the example comes to.
 
 | Scene | Job | Typical length |
 |---|---|---|
-| Open | Who wants what. The mascot gets its job. First dry line within 5 seconds. | 1-2 beats |
-| How it works | The mechanism as manual labour, one step per beat | 2-4 beats |
+| Open | Who wants what, and what is in the way. The mascot gets its job. First dry line within 5 seconds. | 1-2 beats |
+| How it works | The mechanism as manual labour, one step per beat. A new name gets its explanation here, while the mascot does that very thing | 2-4 beats a scene |
 | It gets worse | Same job, bigger: more boxes, faster, higher stack | 1-2 beats |
 | Disaster | The gotcha happens to the mascot's body. Biggest picture, then silence. | 1-2 beats |
 | The fix / the point | What the code or the reader does about it. Calls back to the open. | 1-2 beats |
@@ -34,7 +38,7 @@ A `card` ("Three weeks later") is worth one laugh per video. Use one, before or 
 - **Let the picture contradict you.** "A graceful recovery." (falls on its face)
 - **End on the funny word.** "a customer bought, for four euros, a yacht" beats "a yacht was bought for four euros by a customer".
 
-Short lines win: 6-18 words. One idea each. Full stops, not commas. A one-word line is allowed and often best: "Twice."
+What explains is told in whole sentences, 8-25 words, and each joins on to the one before: "so", "but then", "that is why". Read them in a row and they are one story. The punchline is the short one, with a full stop before it. A line of one word is allowed, once or twice: "Twice." A row of fragments is not a story, however dry each of them is.
 
 ## What to make fun of
 
