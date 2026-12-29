@@ -111,7 +111,7 @@ You get one file, `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned
 | Needs | For |
 |---|---|
 | `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
-| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day; a one-minute video takes one to three, one of four minutes three or more. On a paid key that is about 3 cents a minute at list price. `OPENROUTER_API_KEY` works too |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day; a one-minute video takes one to three, one of four minutes three or more. On a paid key that is 3 to 8 cents a minute at list price: a line that cannot be cut out cleanly is read again. `OPENROUTER_API_KEY` works too |
 | no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
 
 ## Drawn in code
