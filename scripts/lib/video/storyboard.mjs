@@ -57,6 +57,9 @@ export function actTable(who, scene) {
 
 // The value of a field that takes a number, checked: what is wrong with it, or nothing.
 const badNumber = (v, min, max) => (v === undefined || (typeof v === 'number' && v >= min && v <= max) ? null : `must be a number from ${min} to ${max}, without quotes; got ${JSON.stringify(v)}`);
+// The most seconds one film has, and how many spoken words fit in one, as films came out: 1.9 in a
+// short one full of acting, up to 2.3 in one that explains. Only a guess: `preview` measures.
+const MOST = 600, WORDS_A_SECOND = 2;
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const FIELDS = {
   storyboard: ['title', 'subtitle', 'titleCard', 'length', 'cast', 'sets', 'scenes', 'remember', 'outro', 'tone', 'voice', 'style', 'mood', 'music', 'captions'],
@@ -83,7 +86,7 @@ export function lintStoryboard(sb) {
   if (!Array.isArray(sb.scenes) || !sb.scenes.length) { err('scenes', 'needs at least one scene'); return { errors, warnings }; }
   for (const [id, rig] of Object.entries(sb.cast ?? {})) { if (rig === 'mascot') continue; try { parseRig(rig); } catch (e) { err(`cast.${id}`, e.message); } }
   if (sb.tone && !Object.hasOwn(TONES, sb.tone)) err('tone', `unknown tone "${sb.tone}".${oneOf(sb.tone, Object.keys(TONES))}`);
-  if (sb.length !== undefined && !(sb.length >= 10 && sb.length <= 300)) err('length', 'is the length you are aiming for in seconds, 10..300');
+  if (sb.length !== undefined && !(sb.length >= 10 && sb.length <= MOST)) err('length', `is the length you are aiming for in seconds, 10..${MOST}; leave it out and the film is as long as it needs to be`);
   if (sb.captions !== undefined && typeof sb.captions !== 'boolean') err('captions', 'must be true or false, without quotes');
   const checkMusic = (where, music) => { if (music !== undefined && music !== false && !['none', ...MUSIC_MOODS].includes(music)) err(where, `unknown music "${music}".${oneOf(music, ['none', ...MUSIC_MOODS])}`); };
   checkMusic('music', sb.music);
@@ -186,8 +189,9 @@ export function lintStoryboard(sb) {
   if (!errors.length && !sb.scenes.some((s) => s.beats?.some((b) => b.do?.some((d) => d.act === 'stare')))) warn('comedy', 'nobody ever stares at the camera; one well-placed "stare" after a bad idea is the cheapest laugh there is');
   const top = [...mascotActs.entries()].sort((a, b) => b[1] - a[1])[0];
   if (top && acts > 14 && top[1] / acts > 0.3) warn('comedy', `"${top[0]}" is used ${top[1]} times; vary the acting`);
-  // about 1.5 spoken words per second of finished video, acting and pauses included
-  if (spoken > 180) warn('length', `${spoken} spoken words make about ${Math.round(spoken / 15) * 10} seconds; a cartoon that long loses people. Aim for 90-100 words`);
+  // A film is as long as its explanation, so only a length somebody asked for is held against it.
+  const seconds = Math.round(spoken / WORDS_A_SECOND / 10) * 10, most = Number(sb.length) || MOST, slack = sb.length ? 1.25 : 1;
+  if (seconds > most * slack) warn('length', `${spoken} spoken words make about ${seconds} seconds, but ${sb.length ? `"length" is ${sb.length}. Explain fewer things, each of them whole: about ${Math.round(most * WORDS_A_SECOND)} words` : `one film holds ${MOST}. Make two films of it, each with a question of its own`}`);
   return { errors, warnings };
 }
 

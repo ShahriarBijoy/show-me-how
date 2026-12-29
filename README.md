@@ -75,7 +75,7 @@ Needs Node >=20.9 and nothing else: the npm packages come with the plugin, and t
 | `/show-me-how:explain <topic>` | Explains a feature or concept as a storybook, in chat and on disk. | `/show-me-how:explain label overlay` |
 | `/show-me-how:write-doc [path\|folder\|topic]` | Writes the storybook to `docs/show-me-how/<topic>/`. | `/show-me-how:write-doc scripts/` |
 | `/show-me-how:pr-review [pr\|url]` | Draws what a PR does. Never posts or commits. | `/show-me-how:pr-review 412` |
-| `/show-me-how:video [topic\|path\|pr] [tone]` | Makes a narrated cartoon of it, about a minute long. | `/show-me-how:video 412 sarcastic` |
+| `/show-me-how:video [topic\|path\|pr] [tone]` | Makes a narrated cartoon of it, as long as the explanation needs. | `/show-me-how:video 412 sarcastic` |
 
 ## How it works
 
@@ -100,16 +100,18 @@ What that looks like: [six panels on how the narrator and the cartoon stay in sy
 [![Flow leans on the cache, pleased with itself, until the bill lands on it](assets/readme/video/preview.webp)](assets/readme/video/the-cache-that-lied.mp4)
 It does topics too: why a cache lies, [in 67 seconds, with sound](assets/readme/video/the-cache-that-lied.mp4), from the [example storyboard](skills/video/references/example.storyboard.json) that ships with the skill.
 
-`/show-me-how:video` turns a PR, a file or a topic into a cartoon: Flow acts it out and never says a word, a narrator tells the story and enjoys it far too much.
+`/show-me-how:video` turns a PR, a file or a topic into a cartoon: Flow acts it out and never says a word, a narrator tells the story and enjoys it far too much. With nothing after it, it explains what you and the agent just did.
+
+It is made for the person who has to understand the change and will not read the diff. One example goes through the whole story, first as it was before and then as it is now. When a service or a technical term comes up, the narrator says what it is, what it does here and why it was picked. And the agent lists everything that matters first, so a good story never costs you an important detail.
 
 You get one file, `docs/show-me-how/<topic>/<topic>.mp4` (1080p, captions burned in). The storyboard travels inside it: run `/show-me-how:video docs/show-me-how/<topic>/<topic>.mp4 make the ending shorter`, and only the changed lines are recorded again. (The recordings wait in `~/.show-me-how/` for a week, outside your repo.) While it works, everything else lives in a hidden folder that git does not see and that is deleted at the end.
 
-**Pick the narrator** in the command, or answer the one question it asks: `sarcastic` (default), `documentary`, `noir`, `hype`, `corporate`, `bedtime`, or `plain` for no jokes. Add `short` or `long` to change the length.
+**Pick the narrator** in the command, or answer the one question it asks: `sarcastic` (default), `documentary`, `noir`, `hype`, `corporate`, `bedtime`, or `plain` for no jokes. A film is as long as its explanation needs, mostly two to five minutes. Add `short` for a minute, `long` for five, or say a time.
 
 | Needs | For |
 |---|---|
 | `ffmpeg` | writing the video. Yours if it is on PATH; if not, the first cartoon fetches one into `~/.show-me-how/` (about 80 MB, once, no admin rights) |
-| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day and a one-minute video takes one to three. On a paid key that is 2 to 5 cents per video at list price. `OPENROUTER_API_KEY` works too |
+| a Gemini key ([free, takes a minute](https://aistudio.google.com/apikey)) | the narrator. In Claude Code run `/plugin configure show-me-how@show-me-how`, paste it and start a new session; anywhere else set `GEMINI_API_KEY`. The free tier allows ten requests a day; a one-minute video takes one to three, one of four minutes three or more. On a paid key that is about 3 cents a minute at list price. `OPENROUTER_API_KEY` works too |
 | no key at all | nothing is missing but the voice: the script is on screen and the music carries it, like a silent film |
 
 ## Drawn in code

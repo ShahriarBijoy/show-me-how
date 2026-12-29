@@ -375,6 +375,20 @@ test('the preview says what is off the stage, what stands inside what, and when 
   assert.match(await notes({}, { length: 60 }), /but "length" is 60 s: there is room/);
 });
 
+test('a film is as long as its explanation, and only a length that was asked for is held against it', () => {
+  const words = (n) => Array.from({ length: Math.ceil(n / 20) }, (_, i) => ({ say: Array.from({ length: 20 }, (_, k) => `word${i}x${k}`).join(' '), do: [{ who: 'mascot', act: i % 2 ? 'nod' : 'stare' }] }));
+  const scenes = (n) => { const all = words(n), out = []; while (all.length) out.push({ actors: { mascot: { x: 0.3 } }, beats: all.splice(0, 4) }); return out; };
+  const said = (n, more = {}) => lintStoryboard({ title: 'T', scenes: scenes(n), ...more }).warnings.filter((w) => w.startsWith('length'));
+  assert.deepEqual(said(400), [], 'nobody asked for a short one');
+  // Films that were made: 504 words ran 221 s, 209 words 95 s, 117 words 63 s.
+  assert.deepEqual([said(504, { length: 220 }), said(209, { length: 95 }), said(117, { length: 60 })].flat(), []);
+  assert.match(said(400, { length: 60 }).join(), /400 spoken words make about 200 seconds, but "length" is 60.*about 120 words/);
+  assert.deepEqual(said(1100), []);
+  assert.match(said(1300).join(), /two films/);
+  const errors = (length) => lintStoryboard({ title: 'T', scenes: scenes(20), length }).errors.join();
+  assert.equal(errors(600), ''); assert.match(errors(601), /10\.\.600/);
+});
+
 test('things with lettering do not tumble; other things do', () => {
   const spin = (box) => { const { seen } = play(board([{ do: [{ who: 'mascot', act: 'throw', what: 'box', to: 0.9 }] }], { props: { box: { x: 0.5, ...box } } })); return Math.max(...seen.map((s) => Math.abs(s.box?.spin ?? 0))); };
   assert.equal(spin({ is: 'sticky', label: '6' }), 0); assert.ok(spin({ is: 'mug' }) > 90);
