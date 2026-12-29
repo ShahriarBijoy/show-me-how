@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/ShahriarBijoy/show-me-how/compare/v0.8.0...v0.9.0) (2026-12-29)
+
+
+### Features
+
+* **video:** films explain to people who do not read code, and take the time they need ([#18](https://github.com/ShahriarBijoy/show-me-how/issues/18)) ([649f69c](https://github.com/ShahriarBijoy/show-me-how/commit/649f69c4e2fb6849bf56b459b5e837737065e38a))
+
 ## [0.8.0](https://github.com/ShahriarBijoy/show-me-how/compare/v0.7.1...v0.8.0) (2026-12-24)
 
 
